@@ -6,12 +6,21 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [skin/**, controllers/**, install.*, mixxx-version.txt, .github/workflows/install-test.yml]
+    paths: [skin/**, controllers/**, install.*, mixxx-version.txt, tests/**, tools/**, .github/workflows/install-test.yml]
 
 permissions:
   contents: read
 
 jobs:
+  mapping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/grv6-mapping.test.js
+      - name: The GRV6 mapping file matches the script that writes it
+        run: python3 tools/make_grv6_mapping.py && git diff --exit-code
+
   mac:
     runs-on: macos-15
     timeout-minutes: 20
@@ -34,6 +43,8 @@ jobs:
           cp "$root/settings/mixxx.log" .
           cat "$root/settings/mixxx.cfg"
           grep -E "DualScreen|qml" mixxx.log | head -40 || true
+          echo "::notice title=Screens::$(grep -cE 'qml.*(Error|Warning|undefined|not defined)' mixxx.log || true) screen errors, $(pgrep -f "$root/app/" | wc -l | tr -d ' ') running, skin: $(grep ResizableSkin "$root/settings/mixxx.cfg")"
+          grep -E "qml:|\.qml|Critical|critical" mixxx.log | head -6 | sed 's/^/::notice title=Log::/' || true
           grep -q "Failed to load QML" mixxx.log && exit 1
           grep -q "Failed to find configured skin" mixxx.log && exit 1
           exit 0
@@ -77,6 +88,8 @@ jobs:
           Copy-Item "$root\settings\mixxx.log" .
           Get-Content "$root\settings\mixxx.cfg"
           Select-String -Path mixxx.log -Pattern "DualScreen|qml" | Select-Object -First 40
+          Write-Output "::notice title=Screens::$(@(Select-String -Path mixxx.log -Pattern 'qml.*(Error|Warning|undefined|not defined)').Count) screen errors, $(@(Get-Process mixxx -ErrorAction SilentlyContinue).Count) running, skin: $((Select-String -Path "$root\settings\mixxx.cfg" -Pattern ResizableSkin).Line)"
+          Select-String -Path mixxx.log -Pattern "qml:|\.qml|critical" | Select-Object -First 6 | ForEach-Object { Write-Output "::notice title=Log::$($_.Line)" }
           if (Select-String -Path mixxx.log -Pattern "Failed to load QML|Failed to find configured skin") { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
