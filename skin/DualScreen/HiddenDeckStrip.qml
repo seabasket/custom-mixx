@@ -9,6 +9,7 @@ Rectangle {
     required property string group
     required property real unit
     required property bool browsing
+    required property bool isMaster
     required property bool settingUp
     required property bool showDeck
     required property bool updateAvailable
@@ -76,6 +77,10 @@ Rectangle {
             font.pixelSize: 20 * root.unit
             text: bpmControl.value.toFixed(1) + "   -" + DeckColors.time(durationControl.value * (1 - positionControl.value))
             visible: root.player?.isLoaded ?? false
+        }
+        MasterFrame {
+            unit: root.unit
+            visible: root.isMaster
         }
         MouseArea {
             anchors.fill: parent

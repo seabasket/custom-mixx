@@ -35,6 +35,7 @@ With two displays, **Setup**, then **Fill both screens** puts one side on each.
 ## Beat matching
 
 - The first beat of every bar is red.
+- An orange frame surrounds the number, artwork, title and time of the master deck.
 - The strip above each waveform shows the beats of the master deck. The number at its left end is the master: the
   playing deck that leads sync, or else the deck that has been playing longest.
 - The small waveform below shows the deck that plays on the other screen. If both of its decks play, it shows the
