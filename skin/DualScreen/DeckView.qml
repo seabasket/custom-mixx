@@ -8,6 +8,9 @@ Item {
     id: root
 
     required property string group
+    // The deck on the other screen
+    required property string otherGroup
+    required property var masterBeats
     required property real unit
     property bool browsing: false
     readonly property var player: Mixxx.PlayerManager.getPlayer(group)
@@ -122,30 +125,61 @@ Item {
         }
     }
 
+    // The master's beats
+    MasterBeatStrip {
+        id: beatStrip
+
+        anchors.left: waveformArea.left
+        anchors.right: waveformArea.right
+        anchors.top: header.bottom
+        height: 34 * root.unit
+        master: root.masterBeats
+        unit: root.unit
+        visible: !root.browsing
+        zoom: waveform.zoom
+    }
+
     // Scrolling waveform
     Rectangle {
         id: waveformArea
 
-        anchors.bottom: overviewArea.top
-        anchors.bottomMargin: 6 * root.unit
+        anchors.bottom: otherWaveform.top
+        anchors.bottomMargin: Math.round(2 * root.unit)
         anchors.left: parent.left
         anchors.right: vuMeter.left
-        anchors.top: header.bottom
+        anchors.top: beatStrip.bottom
         clip: true
         color: "#000000"
 
         WaveformDisplay {
+            id: waveform
+
             anchors.fill: parent
             group: root.group
             visible: !root.browsing
         }
     }
+
+    // The deck to beat match with
+    MiniWaveform {
+        id: otherWaveform
+
+        anchors.bottom: overviewArea.top
+        anchors.bottomMargin: 6 * root.unit
+        anchors.left: waveformArea.left
+        anchors.right: waveformArea.right
+        group: root.otherGroup
+        height: 48 * root.unit
+        unit: root.unit
+        visible: !root.browsing
+        zoom: waveform.zoom
+    }
     Rectangle {
         id: vuMeter
 
-        anchors.bottom: waveformArea.bottom
+        anchors.bottom: otherWaveform.bottom
         anchors.right: parent.right
-        anchors.top: waveformArea.top
+        anchors.top: beatStrip.top
         color: "#17171b"
         width: 14 * root.unit
 

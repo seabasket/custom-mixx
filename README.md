@@ -32,6 +32,16 @@ then **Sound and controller settings**.
 
 With two displays, **Setup**, then **Fill both screens** puts one side on each.
 
+## Beat matching
+
+- The strip above each waveform shows the beats of the master deck. The first beat of every bar is red. The number
+  at its left end is the master: the deck that leads sync, or else the deck that has been playing longest.
+- The small waveform below shows the deck on the other screen. It moves on the same time scale as the main one.
+
+For tracks on a rekordbox stick, the red beats are the ones from rekordbox. For other tracks Mixxx does not know where
+a bar starts, so the first beat of the track counts as one. If that is wrong, click a beat in the strip to make it
+the first of its bar. This lasts until you close Mixxx.
+
 ## Not tried on a real controller yet
 
 If the platter moves the track too far or too little on the GRV6, change `jogStepsPerTurn` in
@@ -49,6 +59,7 @@ settings stay. Running the install command again does the same.
   AlphaTheta's MIDI list and learned from Jörg Beyer's [mapping](https://github.com/mixxxdj/mixxx/pull/15801).
   Its XML file is written by `tools/make_grv6_mapping.py`.
 - `tests`: `node tests/grv6-mapping.test.js` checks the GRV6 mapping without a controller.
+  `node tests/bars.test.mjs` checks how the first beat of each bar is found.
 - `start.sh` and `start.ps1`: start Mixxx, remember the sound output, and start again without one if it does
   not open. `SoundPanel.qml` then asks for another.
 - `mixxx-version.txt`: the Mixxx build that the installers fetch from mixxx.org. Mixxx itself is not changed,

@@ -7,13 +7,17 @@ Rectangle {
     id: root
 
     required property var groups
+    // The deck that the other screen shows
+    required property string otherGroup
     required property string layerKey
     required property string browseKey
     required property string otherBrowseKey
+    required property var masterBeats
     required property var updater
     property bool settingUp: false
 
     readonly property int deckLayer: !twoDecks && layerControl.value > 0 ? 1 : 0
+    readonly property string group: groups[deckLayer]
     readonly property bool twoDecks: twoDecksControl.value > 0
     readonly property bool browsing: browseControl.value > 0
     // Sizes are written for a 600 px high screen.
@@ -69,6 +73,8 @@ Rectangle {
             anchors.top: parent.top
             browsing: root.browsing || root.settingUp
             group: modelData
+            masterBeats: root.masterBeats
+            otherGroup: root.otherGroup
             unit: root.unit
             visible: index === root.deckLayer
 

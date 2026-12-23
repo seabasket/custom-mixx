@@ -10,6 +10,7 @@ sound="$root/settings/soundconfig.xml"
 # Like Mixxx: drop outputs that are not connected, and fail on "Broken".
 cat > "$root/bin/open" <<'MIXXX'
 #!/bin/bash
+[ "$1" = --help ] && exit
 root="$(cd "$(dirname "$0")/.." && pwd)"
 sound="$root/settings/soundconfig.xml"
 used="$(grep -o 'name="[^"]*"' "$sound" | cut -d '"' -f 2 | grep -xF -f "$root/connected" | head -n 1)"

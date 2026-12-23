@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tests/grv6-mapping.test.js
+      - run: node tests/bars.test.mjs
       - run: tests/start.test.sh
       - name: The GRV6 mapping file matches the script that writes it
         run: python3 tools/make_grv6_mapping.py && git diff --exit-code
@@ -49,6 +50,7 @@ jobs:
           pgrep -f "$root/start.sh" >/dev/null || { echo "::error::start.sh did not keep running"; exit 1; }
           ! grep -q Broken "$root/settings/soundconfig.xml" || { echo "::error::the broken sound output is still set"; exit 1; }
           echo "::notice title=Sound::$(tr -d '\n' < "$root/settings/soundconfig.xml")"
+          ps eww -A | grep "$root/app/" | grep -q QML_XHR_ALLOW_FILE_READ=1 || { echo "::error::Mixxx cannot read rekordbox beat numbers"; exit 1; }
           cp "$root/settings/mixxx.log" .
           cat "$root/settings/mixxx.cfg"
           grep -E "DualScreen|qml" mixxx.log | head -40 || true

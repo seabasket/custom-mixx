@@ -34,9 +34,15 @@ forget_sound() {
     rm -f "$last_choice"
     write_sound
 }
+# Lets the skin read the beat numbers on a rekordbox stick. Old versions of
+# macOS cannot pass this on, and the skin then counts the beats itself.
+environment=()
+if open --help 2>&1 | grep -q -e --env; then
+    environment=(--env QML_XHR_ALLOW_FILE_READ=1)
+fi
 run() {
     # --developer is what lets Mixxx load a skin written in QML.
-    open -W "$root/app/Mixxx.app" --args --developer --settings-path "$root/settings"
+    open -W ${environment[@]+"${environment[@]}"} "$root/app/Mixxx.app" --args --developer --settings-path "$root/settings"
 }
 
 if pgrep -f "$root/app/Mixxx.app/Contents/MacOS/" >/dev/null; then

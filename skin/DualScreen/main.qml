@@ -131,6 +131,7 @@ ApplicationWindow {
     component ScreenLoader: Rectangle {
         id: screenLoader
 
+        property alias item: loader.item
         property alias sourceComponent: loader.sourceComponent
 
         anchors.fill: parent
@@ -146,17 +147,28 @@ ApplicationWindow {
         Loader {
             id: loader
 
-            active: root.decksReady
+            active: masterBeatsLoader.item !== null
             anchors.fill: parent
         }
     }
 
+    Loader {
+        id: masterBeatsLoader
+
+        active: root.decksReady
+
+        sourceComponent: MasterBeats {}
+    }
     ScreenLoader {
+        id: leftScreen
+
         sourceComponent: DeckScreen {
             browseKey: "dual_browse_left"
             groups: ["[Channel1]", "[Channel3]"]
             layerKey: "dual_left_layer"
+            masterBeats: masterBeatsLoader.item
             otherBrowseKey: "dual_browse_right"
+            otherGroup: rightScreen.item?.group ?? "[Channel2]"
             updater: versionUpdater
         }
     }
@@ -192,11 +204,15 @@ ApplicationWindow {
         onClosing: Qt.quit()
 
         ScreenLoader {
+            id: rightScreen
+
             sourceComponent: DeckScreen {
                 browseKey: "dual_browse_right"
                 groups: ["[Channel2]", "[Channel4]"]
                 layerKey: "dual_right_layer"
+                masterBeats: masterBeatsLoader.item
                 otherBrowseKey: "dual_browse_left"
+                otherGroup: leftScreen.item?.group ?? "[Channel1]"
                 updater: versionUpdater
             }
         }

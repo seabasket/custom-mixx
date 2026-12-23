@@ -20,6 +20,9 @@ function Reset-Sound {
     $none = '<!DOCTYPE SoundManagerConfig><SoundManagerConfig api="Windows WASAPI" deck_count="4" force_network_clock="0" latency="5" samplerate="44100" sync_buffers="2"/>'
     [IO.File]::WriteAllText($sound, $none)
 }
+# Lets the skin read the beat numbers on a rekordbox stick.
+$env:QML_XHR_ALLOW_FILE_READ = "1"
+
 function Start-Mixxx {
     # --developer is what lets Mixxx load a skin written in QML.
     Start-Process -Wait $exe "--developer --settings-path `"$settings`""
