@@ -168,8 +168,14 @@ DualScreenGRV6.init = function() {
     if (engine.getValue("[App]", "num_decks") < 4) {
         engine.setValue("[App]", "num_decks", 4);
     }
+    DualScreen.watchDecks();
     for (let deck = 1; deck <= 4; deck++) {
         const group = `[Channel${deck}]`;
+        midi.makeInputHandler(0x90 + deck - 1, 0x58, (_channel, _control, value) => {
+            if (value > 0) {
+                DualScreen.toggleSync(group);
+            }
+        });
         DualScreenGRV6.initJog(deck, group);
         DualScreenGRV6.initTempo(deck, group);
         DualScreenGRV6.initPads(deck, group);

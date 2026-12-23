@@ -82,6 +82,20 @@ send(0xB1, 0x05, 0);
 send(0xB1, 0x25, 0);
 assert.equal(values["[Channel2]rate"], 1);
 
+// Beat sync: a press turns it on for the deck and the master, the next turns it off
+values["[Channel1]play"] = 1;
+values["[Channel2]play"] = 1;
+context.DualScreen.playingSince = { "[Channel1]": 200, "[Channel2]": 100, "[Channel3]": 0, "[Channel4]": 0 };
+send(0x90, 0x58, 127);
+send(0x90, 0x58, 0);
+assert.equal(values["[Channel2]sync_leader"], 1);
+assert.equal(values["[Channel1]sync_enabled"], 1);
+send(0x90, 0x58, 127);
+assert.equal(values["[Channel1]sync_enabled"], 0);
+send(0x91, 0x58, 127);
+assert(!values["[Channel2]sync_enabled"], "the master does not follow another deck");
+values["[Channel2]play"] = 0;
+
 // Library: opens over the side that is not playing, VIEW closes it
 values["[Channel1]play"] = 1;
 send(0xB6, 0x40, 1);
