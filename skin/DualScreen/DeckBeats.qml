@@ -28,7 +28,7 @@ QtObject {
     property var shifts: ({})
 
     // The leading, playing or loaded state changed.
-    signal stateChanged
+    signal deckChanged
 
     readonly property Mixxx.ControlProxy leaderControl: Mixxx.ControlProxy { group: root.group; key: "sync_leader" }
     readonly property Mixxx.ControlProxy loadedControl: Mixxx.ControlProxy { group: root.group; key: "track_loaded" }
@@ -84,14 +84,14 @@ QtObject {
     }
 
     Component.onCompleted: readBeats()
-    onLeadingChanged: stateChanged()
+    onLeadingChanged: deckChanged()
     onLoadedChanged: {
         Qt.callLater(readBeats);
-        stateChanged();
+        deckChanged();
     }
     onPlayingChanged: {
         playingSince = Date.now();
-        stateChanged();
+        deckChanged();
     }
     onSampleRateChanged: Qt.callLater(readBeats)
     onTrackChanged: Qt.callLater(readBeats)

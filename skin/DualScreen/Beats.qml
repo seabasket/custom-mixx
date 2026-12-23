@@ -11,7 +11,7 @@ Item {
     property DeckBeats master: ready ? deck(groups[0]) : null
 
     // A deck started, stopped, loaded or took the lead.
-    signal stateChanged
+    signal deckChanged
 
     function deck(group) {
         return ready ? decks.objectAt(groups.indexOf(group)) : null;
@@ -31,7 +31,7 @@ Item {
 
     visible: false
 
-    onStateChanged: chooseMaster()
+    onDeckChanged: chooseMaster()
 
     Instantiator {
         id: decks
@@ -46,7 +46,7 @@ Item {
             group: modelData
 
             // Several decks can change at once, for example when the lead moves.
-            onStateChanged: Qt.callLater(root.stateChanged)
+            onDeckChanged: Qt.callLater(root.deckChanged)
             onTrackUrlChanged: {
                 rekordbox = { times: [], numbers: [] };
                 Qt.callLater(readBeats);

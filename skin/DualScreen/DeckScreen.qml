@@ -34,7 +34,7 @@ Rectangle {
     onDeckLayerChanged: chooseMaster()
 
     Connections {
-        function onStateChanged() {
+        function onDeckChanged() {
             root.chooseMaster();
         }
 
