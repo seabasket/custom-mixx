@@ -1,0 +1,782 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f5c6aae484..f31483a87d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -4209,6 +4209,7 @@ if(QML)
+       src/qml/qmlsidebarmodelproxy.cpp
+       src/qml/qmllibrarytracklistcolumn.cpp
+       src/qml/qmltrackproxy.cpp
++      src/qml/qmlusblibrary.cpp
+       src/qml/qmlspinnyposition.cpp
+       src/qml/qmlvinylsignalquality.cpp
+       src/qml/qmlvisibleeffectsmodel.cpp
+diff --git a/src/qml/qmlusblibrary.cpp b/src/qml/qmlusblibrary.cpp
+new file mode 100644
+index 0000000000..a81a41becd
+--- /dev/null
++++ b/src/qml/qmlusblibrary.cpp
+@@ -0,0 +1,591 @@
++#include "qml/qmlusblibrary.h"
++
++#include <QCollator>
++#include <QDir>
++#include <QFileInfo>
++#include <QStorageInfo>
++#include <QtConcurrentRun>
++#include <algorithm>
++#include <iterator>
++
++#include "library/basetracktablemodel.h"
++#include "library/columncache.h"
++#include "library/library.h"
++#include "library/rekordbox/rekordboxfeature.h"
++#include "library/serato/seratofeature.h"
++#include "library/trackmodel.h"
++#include "library/treeitem.h"
++#include "library/treeitemmodel.h"
++#include "moc_qmlusblibrary.cpp"
++#include "qml/qml_owned_ptr.h"
++#include "qml/qmllibraryproxy.h"
++#include "util/assert.h"
++
++namespace mixxx {
++namespace qml {
++
++namespace {
++
++constexpr int kLookIntervalMillis = 1500;
++
++const QString kSeratoDatabase = QStringLiteral("_Serato_/database V2");
++// The second folder is used on sticks that were formatted on a Mac.
++const QStringList kRekordboxFolders = {
++        QStringLiteral("PIONEER/rekordbox/"),
++        QStringLiteral(".PIONEER/rekordbox/"),
++};
++// Serato writes the crate "Deep" inside the crate "House" to the file
++// "House%%Deep.crate".
++const QString kSeratoCrateDelimiter = QStringLiteral("%%");
++
++struct TrackRole {
++    const char* name;
++    ColumnCache::Column column;
++};
++constexpr TrackRole kTrackRoles[] = {
++        {"title", ColumnCache::COLUMN_LIBRARYTABLE_TITLE},
++        {"artist", ColumnCache::COLUMN_LIBRARYTABLE_ARTIST},
++        {"album", ColumnCache::COLUMN_LIBRARYTABLE_ALBUM},
++        {"genre", ColumnCache::COLUMN_LIBRARYTABLE_GENRE},
++        {"bpm", ColumnCache::COLUMN_LIBRARYTABLE_BPM},
++        {"key", ColumnCache::COLUMN_LIBRARYTABLE_KEY},
++        {"duration", ColumnCache::COLUMN_LIBRARYTABLE_DURATION},
++        {"year", ColumnCache::COLUMN_LIBRARYTABLE_YEAR},
++        {"comment", ColumnCache::COLUMN_LIBRARYTABLE_COMMENT},
++        {"position", ColumnCache::COLUMN_PLAYLISTTRACKSTABLE_POSITION},
++};
++constexpr int kFirstTrackRole = Qt::UserRole + 1;
++
++QList<QDir> mountFolders() {
++#if defined(__APPLE__)
++    return {QDir(QStringLiteral("/Volumes"))};
++#else
++    const QString userName = QString::fromLocal8Bit(qgetenv("USER"));
++    QList<QDir> folders = {QDir(QStringLiteral("/media"))};
++    if (!userName.isEmpty()) {
++        folders << QDir(QStringLiteral("/media/") + userName)
++                << QDir(QStringLiteral("/run/media/") + userName);
++    }
++    return folders;
++#endif
++}
++
++QFileInfoList mountedVolumes() {
++#if defined(__WINDOWS__)
++    return QDir::drives();
++#else
++    QFileInfoList volumes;
++    const auto folders = mountFolders();
++    for (const QDir& folder : folders) {
++        volumes += folder.entryInfoList(QDir::AllDirs | QDir::NoDotAndDotDot);
++    }
++    return volumes;
++#endif
++}
++
++QString volumeName(const QString& path) {
++    QString name;
++#if defined(__WINDOWS__)
++    // Elsewhere, volumes are mounted in a folder with their name.
++    name = QStorageInfo(path).name();
++#endif
++    if (name.isEmpty()) {
++        name = QFileInfo(path).fileName();
++    }
++    return name.isEmpty() ? QDir::toNativeSeparators(path) : name;
++}
++
++// Runs in a worker thread, because a stick can take a while to answer.
++QList<QmlUsbLibrary::Stick> findSticks() {
++    using Source = QmlUsbLibrary::Source;
++    QList<QmlUsbLibrary::Stick> sticks;
++    const auto volumes = mountedVolumes();
++    for (const QFileInfo& volume : volumes) {
++        const QString path = volume.filePath();
++        const QDir dir(path);
++        const auto addIfPresent = [&](Source source, const QString& file) {
++            const QString databasePath = dir.filePath(file);
++            if (!QFileInfo(databasePath).isFile()) {
++                return false;
++            }
++            sticks.append({source, path, volumeName(path), databasePath});
++            return true;
++        };
++        const bool hasRekordbox = std::any_of(kRekordboxFolders.cbegin(),
++                kRekordboxFolders.cend(),
++                [&](const QString& folder) {
++                    return addIfPresent(Source::Rekordbox,
++                            folder + QStringLiteral("export.pdb"));
++                });
++        const bool hasSerato = addIfPresent(Source::Serato, kSeratoDatabase);
++        if (!hasRekordbox && !hasSerato) {
++            for (const QString& folder : kRekordboxFolders) {
++                if (addIfPresent(Source::RekordboxPlusOnly,
++                            folder + QStringLiteral("exportLibrary.db"))) {
++                    break;
++                }
++            }
++        }
++    }
++    return sticks;
++}
++
++} // namespace
++
++QmlUsbTrackModel::QmlUsbTrackModel(QObject* pParent)
++        : QIdentityProxyModel(pParent) {
++    // Playlist models are always reset, or cleared and filled again.
++    connect(this, &QAbstractItemModel::modelReset, this, &QmlUsbTrackModel::countChanged);
++    connect(this, &QAbstractItemModel::rowsInserted, this, &QmlUsbTrackModel::countChanged);
++    connect(this, &QAbstractItemModel::rowsRemoved, this, &QmlUsbTrackModel::countChanged);
++}
++
++QHash<int, QByteArray> QmlUsbTrackModel::roleNames() const {
++    QHash<int, QByteArray> names;
++    int role = kFirstTrackRole;
++    for (const auto& trackRole : kTrackRoles) {
++        names.insert(role++, trackRole.name);
++    }
++    return names;
++}
++
++QVariant QmlUsbTrackModel::data(const QModelIndex& index, int role) const {
++    const int i = role - kFirstTrackRole;
++    const auto* pPlaylistModel = qobject_cast<BaseTrackTableModel*>(sourceModel());
++    if (!pPlaylistModel || !index.isValid() || i < 0 ||
++            i >= static_cast<int>(std::size(kTrackRoles))) {
++        return {};
++    }
++    // As text, so that a detail that a library does not have is empty in QML
++    // instead of undefined.
++    return pPlaylistModel
++            ->getFieldString(mapToSource(index), kTrackRoles[i].column);
++}
++
++void QmlUsbTrackModel::show(QAbstractItemModel* pPlaylistModel) {
++    if (sourceModel() != pPlaylistModel) {
++        setSourceModel(pPlaylistModel);
++    }
++    if (pPlaylistModel) {
++        sortBy(QStringLiteral("position"), false);
++        dynamic_cast<TrackModel*>(pPlaylistModel)->select();
++    }
++}
++
++QmlTrackProxy* QmlUsbTrackModel::getTrack(int row) const {
++    auto* const pTrackModel = dynamic_cast<TrackModel*>(sourceModel());
++    if (!pTrackModel || row < 0 || row >= rowCount()) {
++        return nullptr;
++    }
++    const QModelIndex sourceIndex = mapToSource(index(row, 0));
++    if (!QFileInfo::exists(pTrackModel->getTrackLocation(sourceIndex))) {
++        return nullptr;
++    }
++    const TrackPointer pTrack = pTrackModel->getTrack(sourceIndex);
++    if (!pTrack) {
++        return nullptr;
++    }
++    return make_qml_owned<QmlTrackProxy>(pTrack).get();
++}
++
++void QmlUsbTrackModel::sortBy(const QString& roleName, bool descending) {
++    const auto* pPlaylistModel = qobject_cast<BaseTrackTableModel*>(sourceModel());
++    if (!pPlaylistModel) {
++        return;
++    }
++    for (const auto& trackRole : kTrackRoles) {
++        if (roleName == QLatin1String(trackRole.name)) {
++            sourceModel()->sort(pPlaylistModel->fieldIndex(trackRole.column),
++                    descending ? Qt::DescendingOrder : Qt::AscendingOrder);
++            return;
++        }
++    }
++}
++
++QmlUsbLibrary::QmlUsbLibrary(QObject* pParent)
++        : QObject(pParent),
++          m_pTracks(make_parented<QmlUsbTrackModel>(this)),
++          m_featuresLoading(0),
++          m_readingSucceeded(false),
++          m_readingFinished(false),
++          m_opening(false),
++          m_openLater(false) {
++    Library* pLibrary = QmlLibraryProxy::get();
++    VERIFY_OR_DEBUG_ASSERT(pLibrary) {
++        return;
++    }
++    // Both can be switched off in the preferences.
++    m_pRekordboxFeature = pLibrary->findChild<RekordboxFeature*>(
++            QString(), Qt::FindDirectChildrenOnly);
++    m_pSeratoFeature = pLibrary->findChild<SeratoFeature*>(
++            QString(), Qt::FindDirectChildrenOnly);
++    connectFeature(m_pRekordboxFeature);
++    connectFeature(m_pSeratoFeature);
++
++    connect(&m_lookWatcher,
++            &QFutureWatcher<QList<Stick>>::finished,
++            this,
++            &QmlUsbLibrary::slotSticksFound);
++    m_lookTimer.setInterval(kLookIntervalMillis);
++    connect(&m_lookTimer, &QTimer::timeout, this, &QmlUsbLibrary::look);
++    m_lookTimer.start();
++    look();
++}
++
++QmlUsbLibrary::~QmlUsbLibrary() {
++    m_lookWatcher.waitForFinished();
++}
++
++void QmlUsbLibrary::connectFeature(LibraryFeature* pFeature) {
++    if (!pFeature) {
++        return;
++    }
++    connect(pFeature,
++            &LibraryFeature::featureLoadingFinished,
++            this,
++            [this]() {
++                if (m_featuresLoading == 0) {
++                    return;
++                }
++                if (--m_featuresLoading == 0) {
++                    listPlaylists();
++                    readNextStick();
++                }
++            });
++    connect(pFeature,
++            &LibraryFeature::showTrackModel,
++            this,
++            [this](QAbstractItemModel* pModel) {
++                if (m_opening) {
++                    m_pTracks->show(pModel);
++                } else {
++                    m_readingSucceeded = true;
++                }
++            });
++    // The features tell their sidebar model when a stick is read, also when
++    // that failed. They show its tracks right after that.
++    connect(pFeature->sidebarModel(),
++            &QAbstractItemModel::dataChanged,
++            this,
++            [this, pFeature]() {
++                const auto source = pFeature == m_pRekordboxFeature
++                        ? Source::Rekordbox
++                        : Source::Serato;
++                for (const Stick& stick : std::as_const(m_sticks)) {
++                    if (stick.source == source &&
++                            stick.databasePath == m_readingDatabasePath &&
++                            !m_readingFinished) {
++                        // This signal comes twice for each stick.
++                        m_readingFinished = true;
++                        QMetaObject::invokeMethod(
++                                this, &QmlUsbLibrary::slotStickRead, Qt::QueuedConnection);
++                        return;
++                    }
++                }
++            });
++}
++
++LibraryFeature* QmlUsbLibrary::feature(Source source) const {
++    switch (source) {
++    case Source::Rekordbox:
++        return m_pRekordboxFeature;
++    case Source::Serato:
++        return m_pSeratoFeature;
++    default:
++        return nullptr;
++    }
++}
++
++void QmlUsbLibrary::look() {
++    // A stick must not disappear from the sidebar model while it is read.
++    if (m_lookWatcher.isRunning() || m_featuresLoading > 0 ||
++            !m_readingDatabasePath.isEmpty()) {
++        return;
++    }
++    m_lookWatcher.setFuture(QtConcurrent::run(findSticks));
++}
++
++void QmlUsbLibrary::slotSticksFound() {
++    const QList<Stick> sticks = m_lookWatcher.result();
++    if (sticks == m_sticks) {
++        return;
++    }
++    QList<LibraryFeature*> changedFeatures;
++    for (const auto source : {Source::Rekordbox, Source::Serato}) {
++        const auto ofSource = [source](const QList<Stick>& all) {
++            QList<Stick> some;
++            std::copy_if(all.cbegin(),
++                    all.cend(),
++                    std::back_inserter(some),
++                    [source](const Stick& stick) { return stick.source == source; });
++            return some;
++        };
++        if (feature(source) && ofSource(sticks) != ofSource(m_sticks)) {
++            changedFeatures << feature(source);
++        }
++    }
++    m_sticks = sticks;
++    const auto isGone = [this](const QString& databasePath) {
++        return std::none_of(m_sticks.cbegin(),
++                m_sticks.cend(),
++                [&](const Stick& stick) { return stick.databasePath == databasePath; });
++    };
++    m_read.removeIf(isGone);
++    m_failed.removeIf(isGone);
++
++    if (changedFeatures.isEmpty()) {
++        listPlaylists();
++        return;
++    }
++    // The features look for sticks themselves and forget those that are gone.
++    m_featuresLoading = static_cast<int>(changedFeatures.size());
++    for (LibraryFeature* pFeature : std::as_const(changedFeatures)) {
++        pFeature->activate();
++    }
++}
++
++const QmlUsbLibrary::Stick* QmlUsbLibrary::findStick(
++        Source source, const TreeItem* pStickItem) const {
++    const QString path = pStickItem->getData().toList().value(0).toString();
++    for (const Stick& stick : m_sticks) {
++        // The Serato feature also lists the library in the music folder of the
++        // computer. That one is not in m_sticks.
++        if (stick.source == source &&
++                path == (source == Source::Serato ? stick.databasePath : stick.path)) {
++            return &stick;
++        }
++    }
++    return nullptr;
++}
++
++void QmlUsbLibrary::readNextStick() {
++    for (const auto source : {Source::Rekordbox, Source::Serato}) {
++        LibraryFeature* pFeature = feature(source);
++        if (!pFeature) {
++            continue;
++        }
++        TreeItemModel* pSidebarModel = pFeature->sidebarModel();
++        for (int row = 0; row < pSidebarModel->rowCount(); ++row) {
++            const Stick* pStick =
++                    findStick(source, pSidebarModel->getRootItem()->child(row));
++            if (!pStick || m_read.contains(pStick->databasePath) ||
++                    m_failed.contains(pStick->databasePath)) {
++                continue;
++            }
++            m_readingDatabasePath = pStick->databasePath;
++            m_readingSucceeded = false;
++            m_readingFinished = false;
++            setReading(pStick->name);
++            pFeature->activateChild(pSidebarModel->index(row, 0));
++            return;
++        }
++    }
++    setReading(QString());
++    if (m_openLater) {
++        open(m_openedKey);
++    }
++}
++
++void QmlUsbLibrary::slotStickRead() {
++    if (m_readingSucceeded) {
++        m_read.insert(m_readingDatabasePath);
++    } else {
++        m_failed.insert(m_readingDatabasePath);
++    }
++    m_readingDatabasePath.clear();
++    listPlaylists();
++    // The features have one model for all playlists, and now it shows the stick
++    // that was read.
++    if (!m_openedKey.isEmpty()) {
++        open(m_openedKey);
++    }
++    readNextStick();
++}
++
++void QmlUsbLibrary::listPlaylists() {
++    m_playlists.clear();
++    m_indexByKey.clear();
++    for (const auto source : {Source::Rekordbox, Source::Serato}) {
++        LibraryFeature* pFeature = feature(source);
++        if (!pFeature) {
++            continue;
++        }
++        TreeItemModel* pSidebarModel = pFeature->sidebarModel();
++        for (int row = 0; row < pSidebarModel->rowCount(); ++row) {
++            const Stick* pStick =
++                    findStick(source, pSidebarModel->getRootItem()->child(row));
++            if (!pStick || !m_read.contains(pStick->databasePath)) {
++                continue;
++            }
++            const QModelIndex stickIndex = pSidebarModel->index(row, 0);
++            appendPlaylist(*pStick,
++                    stickIndex,
++                    pStick->databasePath,
++                    tr("All tracks"),
++                    0,
++                    false,
++                    true);
++            if (source == Source::Serato) {
++                appendCrates(*pStick, stickIndex);
++            } else {
++                appendPlaylists(*pStick, stickIndex, 0);
++            }
++        }
++    }
++    if (!m_openedKey.isEmpty() && !m_indexByKey.contains(m_openedKey)) {
++        m_pTracks->show(nullptr);
++        setOpenedKey(QString());
++    }
++    emit playlistsChanged();
++}
++
++void QmlUsbLibrary::appendPlaylists(
++        const Stick& stick, const QModelIndex& parent, int depth) {
++    const auto* pSidebarModel = parent.model();
++    for (int row = 0; row < pSidebarModel->rowCount(parent); ++row) {
++        const QModelIndex index = pSidebarModel->index(row, 0, parent);
++        const auto* pItem = static_cast<TreeItem*>(index.internalPointer());
++        const QString path = pItem->getData().toList().value(0).toString();
++        appendPlaylist(stick,
++                index,
++                stick.databasePath + QChar('\n') + path,
++                pItem->getLabel(),
++                depth,
++                pItem->hasChildren());
++        appendPlaylists(stick, index, depth + 1);
++    }
++}
++
++void QmlUsbLibrary::appendCrates(const Stick& stick, const QModelIndex& stickIndex) {
++    struct Crate {
++        QStringList path;
++        QModelIndex index;
++    };
++    QList<Crate> crates;
++    const auto* pSidebarModel = stickIndex.model();
++    for (int row = 0; row < pSidebarModel->rowCount(stickIndex); ++row) {
++        const QModelIndex index = pSidebarModel->index(row, 0, stickIndex);
++        const auto* pItem = static_cast<TreeItem*>(index.internalPointer());
++        const QString file = pItem->getData().toList().value(0).toString();
++        crates.append({QFileInfo(file).completeBaseName().split(kSeratoCrateDelimiter), index});
++    }
++    QCollator collator;
++    collator.setNumericMode(true);
++    collator.setCaseSensitivity(Qt::CaseInsensitive);
++    std::sort(crates.begin(), crates.end(), [&](const Crate& a, const Crate& b) {
++        return std::lexicographical_compare(a.path.cbegin(),
++                a.path.cend(),
++                b.path.cbegin(),
++                b.path.cend(),
++                [&](const QString& x, const QString& y) {
++                    const int order = collator.compare(x, y);
++                    // Names that only differ in case still need a fixed order.
++                    return order != 0 ? order < 0 : x < y;
++                });
++    });
++    QStringList previous;
++    for (qsizetype i = 0; i < crates.size(); ++i) {
++        const Crate& crate = crates[i];
++        const auto depth = crate.path.size() - 1;
++        // A crate can be inside one that has no file of its own.
++        for (qsizetype level = 0; level < depth; ++level) {
++            const QStringList outer = crate.path.first(level + 1);
++            if (previous.first(std::min(previous.size(), level + 1)) != outer) {
++                appendPlaylist(stick,
++                        QModelIndex(),
++                        stick.databasePath + QChar('\n') + outer.join(kSeratoCrateDelimiter),
++                        outer.last(),
++                        static_cast<int>(level),
++                        true);
++            }
++        }
++        const bool folder = i + 1 < crates.size() &&
++                crates[i + 1].path.size() > crate.path.size() &&
++                crates[i + 1].path.first(crate.path.size()) == crate.path;
++        appendPlaylist(stick,
++                crate.index,
++                stick.databasePath + QChar('\n') + crate.path.join(kSeratoCrateDelimiter),
++                crate.path.last(),
++                static_cast<int>(depth),
++                folder);
++        previous = crate.path;
++    }
++}
++
++void QmlUsbLibrary::appendPlaylist(const Stick& stick,
++        const QModelIndex& index,
++        const QString& key,
++        const QString& name,
++        int depth,
++        bool folder,
++        bool all) {
++    m_indexByKey.insert(key, index);
++    m_playlists.append(QVariantMap{
++            {QStringLiteral("key"), key},
++            {QStringLiteral("stick"), stick.name},
++            {QStringLiteral("source"),
++                    stick.source == Source::Serato ? QStringLiteral("Serato")
++                                                   : QStringLiteral("rekordbox")},
++            {QStringLiteral("name"), name},
++            {QStringLiteral("depth"), depth},
++            {QStringLiteral("folder"), folder},
++            {QStringLiteral("all"), all},
++    });
++}
++
++void QmlUsbLibrary::open(const QString& key) {
++    if (!m_indexByKey.contains(key)) {
++        return;
++    }
++    const QModelIndex index = m_indexByKey.value(key);
++    m_openLater = false;
++    if (!index.isValid()) {
++        m_pTracks->show(nullptr);
++    } else if (!m_readingDatabasePath.isEmpty() || m_featuresLoading > 0) {
++        // The features are writing to the database and to their models.
++        m_openLater = true;
++    } else {
++        auto* pFeature = static_cast<TreeItem*>(index.internalPointer())->feature();
++        m_opening = true;
++        pFeature->activateChild(index);
++        m_opening = false;
++    }
++    setOpenedKey(key);
++}
++
++QStringList QmlUsbLibrary::unreadable() const {
++    QStringList names;
++    for (const Stick& stick : m_sticks) {
++        if (m_failed.contains(stick.databasePath)) {
++            names << stick.name;
++        }
++    }
++    return names;
++}
++
++QStringList QmlUsbLibrary::unsupported() const {
++    QStringList names;
++    for (const Stick& stick : m_sticks) {
++        if (stick.source == Source::RekordboxPlusOnly) {
++            names << stick.name;
++        }
++    }
++    return names;
++}
++
++void QmlUsbLibrary::setReading(const QString& name) {
++    if (m_reading != name) {
++        m_reading = name;
++        emit readingChanged();
++    }
++}
++
++void QmlUsbLibrary::setOpenedKey(const QString& key) {
++    if (m_openedKey != key) {
++        m_openedKey = key;
++        emit openedKeyChanged();
++    }
++}
++
++} // namespace qml
++} // namespace mixxx
+diff --git a/src/qml/qmlusblibrary.h b/src/qml/qmlusblibrary.h
+new file mode 100644
+index 0000000000..9307938067
+--- /dev/null
++++ b/src/qml/qmlusblibrary.h
+@@ -0,0 +1,167 @@
++#pragma once
++
++#include <qqmlintegration.h>
++
++#include <QFutureWatcher>
++#include <QIdentityProxyModel>
++#include <QList>
++#include <QModelIndex>
++#include <QObject>
++#include <QPointer>
++#include <QQmlEngine>
++#include <QSet>
++#include <QString>
++#include <QTimer>
++#include <QVariantList>
++
++#include "qml/qmltrackproxy.h"
++#include "util/parented_ptr.h"
++
++class LibraryFeature;
++class TreeItem;
++
++namespace mixxx {
++namespace qml {
++
++/// The tracks of the opened playlist. A row has a named role for each detail,
++/// so it can be used in a ListView.
++class QmlUsbTrackModel : public QIdentityProxyModel {
++    Q_OBJECT
++    Q_PROPERTY(int count READ count NOTIFY countChanged)
++    QML_NAMED_ELEMENT(UsbTrackModel)
++    QML_UNCREATABLE("Only accessible via UsbLibrary.tracks")
++  public:
++    explicit QmlUsbTrackModel(QObject* pParent = nullptr);
++
++    QVariant data(const QModelIndex& index, int role) const override;
++    QHash<int, QByteArray> roleNames() const override;
++    int count() const {
++        return rowCount();
++    }
++
++    /// Reads the tracks of a playlist model that was just switched to another
++    /// playlist, in the order of that playlist.
++    void show(QAbstractItemModel* pPlaylistModel);
++
++    /// Returns null if the file is not on the stick.
++    Q_INVOKABLE mixxx::qml::QmlTrackProxy* getTrack(int row) const;
++    /// Sorts by one of the role names, or by "position" for the order of the
++    /// playlist.
++    Q_INVOKABLE void sortBy(const QString& roleName, bool descending);
++
++  signals:
++    void countChanged();
++};
++
++/// The rekordbox and Serato libraries on all USB sticks. Sticks are found and
++/// read as soon as they are plugged in. This drives the same library features
++/// as the sidebar of the QWidget library, so tracks get their beat grid and cue
++/// points in the same way.
++class QmlUsbLibrary : public QObject {
++    Q_OBJECT
++    /// One entry per playlist or folder, in display order: stick, source
++    /// ("rekordbox" or "Serato"), name, depth, folder, all (true for the entry
++    /// with all tracks of the stick) and key (stays the same while the stick is
++    /// plugged in).
++    Q_PROPERTY(QVariantList playlists READ playlists NOTIFY playlistsChanged)
++    Q_PROPERTY(mixxx::qml::QmlUsbTrackModel* tracks READ tracks CONSTANT)
++    /// The key of the opened playlist, or empty.
++    Q_PROPERTY(QString openedKey READ openedKey NOTIFY openedKeyChanged)
++    /// The name of the stick that is being read, or empty.
++    Q_PROPERTY(QString reading READ reading NOTIFY readingChanged)
++    /// Names of sticks with a library that could not be read.
++    Q_PROPERTY(QStringList unreadable READ unreadable NOTIFY playlistsChanged)
++    /// Names of sticks that only have the newer rekordbox library format,
++    /// Device Library Plus.
++    Q_PROPERTY(QStringList unsupported READ unsupported NOTIFY playlistsChanged)
++    QML_NAMED_ELEMENT(UsbLibrary)
++  public:
++    explicit QmlUsbLibrary(QObject* pParent = nullptr);
++    ~QmlUsbLibrary() override;
++
++    enum class Source {
++        Rekordbox,
++        Serato,
++        RekordboxPlusOnly,
++    };
++    struct Stick {
++        Source source;
++        QString path;
++        QString name;
++        QString databasePath;
++
++        bool operator==(const Stick& other) const = default;
++    };
++
++    const QVariantList& playlists() const {
++        return m_playlists;
++    }
++    QmlUsbTrackModel* tracks() const {
++        return m_pTracks;
++    }
++    const QString& openedKey() const {
++        return m_openedKey;
++    }
++    const QString& reading() const {
++        return m_reading;
++    }
++    QStringList unreadable() const;
++    QStringList unsupported() const;
++
++    /// Shows a playlist in `tracks`.
++    Q_INVOKABLE void open(const QString& key);
++
++  signals:
++    void playlistsChanged();
++    void openedKeyChanged();
++    void readingChanged();
++
++  private slots:
++    void slotSticksFound();
++
++  private:
++    void look();
++    LibraryFeature* feature(Source source) const;
++    const Stick* findStick(Source source, const TreeItem* pStickItem) const;
++    void connectFeature(LibraryFeature* pFeature);
++    void readNextStick();
++    void slotStickRead();
++    void listPlaylists();
++    void appendPlaylists(const Stick& stick, const QModelIndex& parent, int depth);
++    void appendCrates(const Stick& stick, const QModelIndex& stickIndex);
++    void appendPlaylist(const Stick& stick,
++            const QModelIndex& index,
++            const QString& key,
++            const QString& name,
++            int depth,
++            bool folder,
++            bool all = false);
++    void setReading(const QString& name);
++    void setOpenedKey(const QString& key);
++
++    QPointer<LibraryFeature> m_pRekordboxFeature;
++    QPointer<LibraryFeature> m_pSeratoFeature;
++    parented_ptr<QmlUsbTrackModel> m_pTracks;
++
++    QTimer m_lookTimer;
++    QFutureWatcher<QList<Stick>> m_lookWatcher;
++    QList<Stick> m_sticks;
++    int m_featuresLoading;
++
++    /// Database paths of the sticks that were read, and of those that failed.
++    QSet<QString> m_read;
++    QSet<QString> m_failed;
++    QString m_reading;
++    QString m_readingDatabasePath;
++    bool m_readingSucceeded;
++    bool m_readingFinished;
++
++    QVariantList m_playlists;
++    QHash<QString, QModelIndex> m_indexByKey;
++    QString m_openedKey;
++    bool m_opening;
++    bool m_openLater;
++};
++
++} // namespace qml
++} // namespace mixxx

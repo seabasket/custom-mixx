@@ -1,0 +1,174 @@
+name: Build Mixxx
+
+# Builds the Mixxx that the installers download: the commit in mixxx-version.txt
+# with our patches from the folder mixxx. The result goes into a release of this
+# repository with that version as its name. A version that is released already is
+# not built again, so raise the number at its end with every change to a patch.
+#
+# The steps follow Mixxx's own .github/workflows/build.yml.
+on:
+  workflow_dispatch:
+  push:
+    paths: [mixxx/**, mixxx-version.txt, .github/workflows/build-mixxx.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-mixxx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      commit: ${{ steps.read.outputs.commit }}
+      released: ${{ steps.read.outputs.released }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < mixxx-version.txt)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "commit=$(sed -E 's/.*-g([0-9a-f]+)-.*/\1/' <<< "$version")" >> "$GITHUB_OUTPUT"
+          if gh release view "mixxx-$version" >/dev/null 2>&1; then
+              echo "released=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.released != 'true'
+    strategy:
+      matrix:
+        include:
+          - name: mac
+            os: macos-15-intel
+            buildenv: tools/macos_arm64-cross-release_buildenv.sh
+            basepath: /Users/runner/buildenv
+            generator: DragNDrop
+            package: dmg
+            file: macosarm.dmg
+            options: >-
+              -DCOREAUDIO=ON -DMACOS_BUNDLE=ON
+              -DVCPKG_TARGET_TRIPLET=arm64-osx-min1100-release
+          - name: windows
+            os: windows-2025-vs2026
+            buildenv: tools/windows_buildenv.bat
+            basepath: C:\buildenv
+            generator: WIX
+            package: msi
+            file: win64.msi
+            options: >-
+              -DLOCALECOMPARE=ON -DMAD=ON -DMEDIAFOUNDATION=ON
+              -DVCPKG_TARGET_TRIPLET=x64-windows-release
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The patch only fits files with their own line ends.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: ours
+      - name: Get Mixxx
+        run: |
+          # All of its history, because its version number comes from that.
+          git clone --filter=blob:none https://github.com/mixxxdj/mixxx.git mixxx
+          cd mixxx
+          git checkout ${{ needs.version.outputs.commit }}
+          for patch in ../ours/mixxx/*.patch; do
+              git apply --ignore-whitespace "$patch"
+          done
+      - uses: jwlawson/actions-setup-cmake@v2.2
+        with:
+          cmake-version: ${{ runner.os == 'Windows' && '3.30.x' || '3.22.x' }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - name: Set up the build environment
+        if: runner.os == 'macOS'
+        working-directory: mixxx
+        env:
+          BUILDENV_BASEPATH: ${{ matrix.basepath }}
+        run: |
+          ${{ matrix.buildenv }} name
+          ${{ matrix.buildenv }} setup
+      - name: Set up the build environment
+        if: runner.os == 'Windows'
+        working-directory: mixxx
+        shell: cmd
+        env:
+          BUILDENV_BASEPATH: ${{ matrix.basepath }}
+          BUILDENV_RELEASE: "TRUE"
+        run: ${{ matrix.buildenv }} setup
+      - name: Build
+        working-directory: mixxx
+        env:
+          CC: ${{ runner.os == 'Windows' && 'cl' || '' }}
+          CXX: ${{ runner.os == 'Windows' && 'cl' || '' }}
+        run: |
+          [ -n "$CC" ] || unset CC CXX
+          mkdir build
+          cd build
+          cmake ${{ matrix.options }} $CMAKE_ARGS_EXTRA \
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH" \
+              -DQML=ON -DBULK=ON -DHID=ON -DHSS1394=ON -DMODPLUG=ON -DWAVPACK=ON -DBATTERY=ON \
+              -DBROADCAST=ON -DKEYFINDER=ON -DLILV=ON -DOPUS=ON -DQTKEYCHAIN=ON -DVINYLCONTROL=ON \
+              -DDOWNLOAD_MANUAL=OFF -DBUILD_TESTING=OFF -DBUILD_BENCH=OFF \
+              -DDEBUG_ASSERTIONS_FATAL=OFF ..
+          cmake --build . --config RelWithDebInfo
+      - name: Install WiX
+        if: runner.os == 'Windows'
+        run: |
+          dotnet.exe tool install --global wix --version 6.0.2
+          wix extension add --global WixToolset.UI.wixext/6.0.2
+      - name: Package
+        working-directory: mixxx/build
+        run: |
+          # On a Mac this fails now and then with "Resource busy".
+          for attempt in 1 2 3 4 5 6; do
+              cpack -G ${{ matrix.generator }} -V && break
+              [ $attempt -lt 6 ] || exit 1
+              sleep 5
+          done
+          mkdir ../../package
+          cp ./*.${{ matrix.package }} "../../package/mixxx-${{ needs.version.outputs.version }}-${{ matrix.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mixxx-${{ matrix.name }}
+          path: package
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: package
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd package
+          for file in *; do
+              sha256sum "$file" > "$file.sha256sum"
+          done
+          # Not marked as the latest release: people install with install.sh and install.ps1.
+          gh release create "mixxx-$VERSION" --target "$GITHUB_SHA" --latest=false \
+              --title "Mixxx $VERSION" \
+              --notes "Mixxx for Dual Screen Mixxx. The installers download this by themselves. It is [Mixxx](https://github.com/mixxxdj/mixxx) at commit ${{ needs.version.outputs.commit }} with the patches in the folder [mixxx](https://github.com/$GH_REPO/tree/$GITHUB_SHA/mixxx) of this repository. Licensed under the GPL, version 2 or later." \
+              ./*

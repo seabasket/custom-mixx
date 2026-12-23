@@ -66,13 +66,9 @@ mkdir -p "$root/app" "$root/settings/skins" "$root/settings/controllers"
 wanted="$(tr -d '[:space:]' < "$from/mixxx-version.txt")"
 if [ "$(cat "$root/app/version.txt" 2>/dev/null)" != "$wanted" ]; then
     echo "Downloading Mixxx $wanted. This happens once and can take a few minutes..."
-    snapshots="https://downloads.mixxx.org/snapshots/main"
-    url="$snapshots/mixxx-$wanted-macosarm.dmg"
-    if ! curl -fL --progress-bar "$url" -o "$work/mixxx.dmg"; then
-        # Mixxx removes old builds. Take its newest one instead.
-        url="$(curl -fsSL "$snapshots/manifest.json" | plutil -extract macos-macosarm.file_url raw -o - -)" || fail "could not reach mixxx.org."
-        curl -fL --progress-bar "$url" -o "$work/mixxx.dmg" || fail "could not download Mixxx."
-    fi
+    # Mixxx with our patches, built by .github/workflows/build-mixxx.yml.
+    url="https://github.com/$repository/releases/download/mixxx-$wanted/mixxx-$wanted-macosarm.dmg"
+    curl -fL --progress-bar "$url" -o "$work/mixxx.dmg" || fail "could not download Mixxx."
     expected="$(curl -fsSL "$url.sha256sum" | cut -d ' ' -f 1)" || fail "could not download Mixxx's checksum."
     [ "$(shasum -a 256 "$work/mixxx.dmg" | cut -d ' ' -f 1)" = "$expected" ] || fail "the Mixxx download is damaged. Try again."
 

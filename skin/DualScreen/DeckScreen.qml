@@ -13,6 +13,7 @@ Rectangle {
     required property string browseKey
     required property string otherBrowseKey
     required property var masterBeats
+    required property UsbBrowser usbBrowser
     required property var updater
     property bool settingUp: false
 
@@ -37,7 +38,7 @@ Rectangle {
         group: "[Skin]"
         key: root.browseKey
 
-        // The embedded library can only exist once, so it moves between screens.
+        // There is one place in the library, so it moves between screens.
         onValueChanged: {
             if (value > 0) {
                 root.settingUp = false;
@@ -92,12 +93,10 @@ Rectangle {
         anchors.top: parent.top
         anchors.topMargin: 84 * root.unit
 
-        sourceComponent: Rectangle {
-            color: "#0b0b0d"
-
-            Mixxx.LegacyLibraryItem {
-                anchors.fill: parent
-            }
+        sourceComponent: UsbLibraryPanel {
+            browser: root.usbBrowser
+            group: root.group
+            unit: root.unit
         }
     }
     Loader {
