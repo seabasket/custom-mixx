@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Test start.sh with the Mac's own tools
+        run: tests/start.test.sh
       - name: Install
         run: ./install.sh --from "$PWD"
       - name: Install again, as an update
