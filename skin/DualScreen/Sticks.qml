@@ -97,7 +97,9 @@ Item {
                     root.roots = next;
                 }
                 const formats = {};
-                message.found.forEach(stick => formats[stick.root] = stick.format);
+                message.found.forEach(stick => {
+                    formats[stick.root] = stick.format;
+                });
                 root.formats = formats;
             } else if (message.kind === "library") {
                 const libraries = Object.assign({}, root.libraries);

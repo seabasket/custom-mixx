@@ -1,12 +1,14 @@
 // Reads USB sticks without holding up the screens. Reading local files needs
 // QML_XHR_ALLOW_FILE_READ, which the start scripts set.
-//   { url, group }: the bar numbers and cues of a loaded track
+//   { url, group, mac }: the beats, key and cues of a loaded track, and how far
+//     Mixxx moves them (see Mp3Delay.mjs)
 //   { kind: "probe", roots }: which of these folders hold a rekordbox or Serato library
 //   { kind: "library", root }: the tracks and playlists of a stick
-import { normalizePath, readAnalysisPaths, readBeatNumbers, readCues, readLibrary } from "RekordboxGrid.mjs";
+import { normalizePath, readBeatNumbers, readCues, readLibrary, readTrackFiles } from "RekordboxGrid.mjs";
+import { mp3Case, timingOffset } from "Mp3Delay.mjs";
 import { readSeratoLibrary } from "SeratoLibrary.mjs";
 
-// The analysis paths of each stick, so that its database is read only once.
+// The analysis paths and keys of each stick, so that its database is read only once.
 const sticks = {};
 // The second one is for sticks that were formatted on a Mac.
 const rekordboxDatabases = ["/PIONEER/rekordbox/export.pdb", "/.PIONEER/rekordbox/export.pdb"];
@@ -46,7 +48,7 @@ function readStick(root, done) {
         return;
     }
     readFirst(root, rekordboxDatabases, buffer => {
-        sticks[root] = buffer ? readAnalysisPaths(buffer) : null;
+        sticks[root] = read(readTrackFiles, buffer, null);
         done(sticks[root]);
     });
 }
@@ -61,12 +63,15 @@ function read(what, buffer, empty) {
 
 function readTrack(message) {
     const url = message.url;
-    const answer = (beats, cues) => WorkerScript.sendMessage({
+    const answer = (beats, cues, key, shift) => WorkerScript.sendMessage({
         group: message.group,
         url: url,
         times: beats?.times ?? [],
         numbers: beats?.numbers ?? [],
-        cues: cues ?? { hotCues: [], memoryCues: [], loops: [], found: false }
+        cues: cues ?? { hotCues: [], memoryCues: [], loops: [], found: false },
+        key: key ?? "",
+        // Seconds to add to rekordbox's times to get Mixxx's
+        shift: shift ?? 0
     });
     // rekordbox puts all tracks in the folder Contents.
     const split = url.indexOf("/Contents/");
@@ -75,18 +80,26 @@ function readTrack(message) {
         return;
     }
     const root = url.slice(0, split);
-    readStick(root, paths => {
-        const analysis = paths?.[normalizePath(decodeURIComponent(url.slice(split)))];
-        if (!analysis) {
+    readStick(root, tracks => {
+        const track = tracks?.[normalizePath(decodeURIComponent(url.slice(split)))];
+        if (!track) {
             answer(null, null);
             return;
         }
+        const analysis = track.analysis;
         readFile(toUrl(root, analysis), data => {
             const beats = read(readBeatNumbers, data, null);
             // The cues with colours and comments are in the .EXT file, if there is one.
             readFile(toUrl(root, analysis.replace(/\.DAT$/i, ".EXT")), extended => {
                 const extendedCues = read(readCues, extended, null);
-                answer(beats, extendedCues?.found ? extendedCues : read(readCues, data, null));
+                const cues = extendedCues?.found ? extendedCues : read(readCues, data, null);
+                const fileName = decodeURIComponent(url);
+                const done = letter => answer(beats, cues, track.key, -timingOffset(fileName, letter, message.mac) / 1000);
+                if (!fileName.toLowerCase().endsWith(".mp3")) {
+                    done("");
+                    return;
+                }
+                readFile(url, audio => done(read(mp3Case, audio, "D")));
             });
         });
     });

@@ -53,7 +53,9 @@ Rectangle {
         }
         if (tracksById[stickRoot]?.library !== library) {
             const tracks = {};
-            library.tracks.forEach(track => tracks[track.id] = track);
+            library.tracks.forEach(track => {
+                tracks[track.id] = track;
+            });
             tracksById[stickRoot] = { library: library, tracks: tracks };
         }
         return tracksById[stickRoot].tracks;
@@ -73,7 +75,7 @@ Rectangle {
             if (!library) {
                 return [];
             }
-            return [{ kind: "all", label: "All tracks", detail: library.tracks.length + " tracks" }].concat(folderRows(library, 0));
+            return [{ kind: "all", label: "All tracks", detail: library.tracks.length + " tracks" }].concat(folderRows(library, 0), [filesRow(item.root)]);
         case "folder":
             return library ? folderRows(library, item.id) : [];
         case "playlist": {
@@ -82,8 +84,37 @@ Rectangle {
         }
         case "all":
             return library ? library.tracks.map(track => trackRow(track, item.root)) : [];
+        case "files": {
+            // The stick's own folders and files, also those rekordbox never saw
+            const lister = fileLister.item;
+            if (!lister || lister.folder.toString() !== item.url) {
+                return [];
+            }
+            return lister.entries.filter(entry => !["PIONEER", "_Serato_", "System Volume Information"].includes(entry.name)).map(entry => entry.folder ? {
+                kind: "files",
+                label: entry.name,
+                detail: "Folder",
+                url: entry.url
+            } : {
+                kind: "file",
+                label: entry.name,
+                detail: "",
+                url: entry.url
+            });
+        }
         }
         return [];
+    }
+    function filesRow(stickRoot) {
+        return { kind: "files", label: "Folders", detail: "Every file on the stick, also ones rekordbox has not analyzed", url: stickRoot };
+    }
+    // Lists a folder for a level of files; its rows come when the list is read.
+    function listFiles(url) {
+        if (fileLister.item) {
+            fileLister.item.folder = url;
+        } else {
+            fileLister.setSource("FileList.qml", { folder: url });
+        }
     }
     function folderRows(library, parent) {
         return library.playlists.filter(playlist => playlist.parent === parent).map(playlist => ({
@@ -93,8 +124,11 @@ Rectangle {
             detail: playlist.folder ? "Folder" : (library.entries[playlist.id]?.length ?? 0) + " tracks"
         }));
     }
-    function makeLevel(kind, title, stickRoot, id) {
-        const item = { kind: kind, title: title, root: stickRoot, id: id, index: 0 };
+    function makeLevel(kind, title, stickRoot, id, url) {
+        const item = { kind: kind, title: title, root: stickRoot, id: id, index: 0, url: url ?? "" };
+        if (kind === "files") {
+            listFiles(item.url);
+        }
         item.rows = rowsOf(item);
         return item;
     }
@@ -179,7 +213,11 @@ Rectangle {
         case "playlist":
             enter(makeLevel(row.kind, row.label, level.root, row.id));
             break;
+        case "files":
+            enter(makeLevel("files", row.label, level.root, 0, row.url));
+            break;
         case "track":
+        case "file":
             load(row);
             break;
         }
@@ -189,7 +227,11 @@ Rectangle {
             mixxxTracks = false;
         } else if (levels.length > 1) {
             const previous = levels.slice(0, -1);
-            show(previous, previous[previous.length - 1].index);
+            const back = previous[previous.length - 1];
+            if (back.kind === "files") {
+                listFiles(back.url);
+            }
+            show(previous, back.index);
         } else {
             closeRequested();
         }
@@ -232,10 +274,12 @@ Rectangle {
                 return;
             }
             root.levels = root.levels.map(item => {
-                if (item.root === stickRoot || item.kind === "sources") {
-                    item.rows = root.rowsOf(item);
+                if (item.root !== stickRoot && item.kind !== "sources") {
+                    return item;
                 }
-                return item;
+                const updated = Object.assign({}, item);
+                updated.rows = root.rowsOf(updated);
+                return updated;
             });
             root.currentIndex = Math.max(0, Math.min(root.currentIndex, root.level.rows.length - 1));
         }
@@ -245,10 +289,12 @@ Rectangle {
             const present = [root.sticks.rootOf(1), root.sticks.rootOf(2)];
             const keep = root.levels.findIndex(item => item.root && !present.includes(item.root));
             const levels = (keep < 0 ? root.levels : root.levels.slice(0, keep)).map(item => {
-                if (item.kind === "sources") {
-                    item.rows = root.rowsOf(item);
+                if (item.kind !== "sources") {
+                    return item;
                 }
-                return item;
+                const updated = Object.assign({}, item);
+                updated.rows = root.rowsOf(updated);
+                return updated;
             });
             if (keep >= 0) {
                 root.say("The USB stick was taken out.");
@@ -257,6 +303,23 @@ Rectangle {
         }
 
         target: root.sticks
+    }
+    Loader {
+        id: fileLister
+    }
+    Connections {
+        function onEntriesChanged() {
+            if (root.level?.kind === "files") {
+                // A new object, so that the list sees the change
+                const updated = Object.assign({}, root.level);
+                updated.rows = root.rowsOf(updated);
+                root.levels = root.levels.slice(0, -1).concat([updated]);
+                root.currentIndex = Math.max(0, Math.min(root.currentIndex, root.level.rows.length - 1));
+            }
+        }
+
+        ignoreUnknownSignals: true
+        target: fileLister.item
     }
     Timer {
         id: messageTimer
@@ -307,7 +370,7 @@ Rectangle {
             required property int index
             required property var modelData
             readonly property bool current: index === root.currentIndex
-            readonly property bool isTrack: modelData.kind === "track"
+            readonly property bool isTrack: modelData.kind === "track" || modelData.kind === "file"
 
             color: current ? "#2a2a33" : index % 2 ? "#101014" : "#0b0b0d"
             height: 54 * root.unit
@@ -349,7 +412,7 @@ Rectangle {
                 color: "#d0d0d6"
                 font.pixelSize: 18 * root.unit
                 horizontalAlignment: Text.AlignRight
-                text: row.isTrack ? [row.modelData.bpm > 0 ? row.modelData.bpm.toFixed(1) : "", row.modelData.key, row.modelData.seconds > 0 ? DeckColors.time(row.modelData.seconds) : ""].filter(part => part).join("    ") : "\u203a"
+                text: row.isTrack ? [row.modelData.bpm > 0 ? row.modelData.bpm.toFixed(1) : "", row.modelData.key ?? "", row.modelData.seconds > 0 ? DeckColors.time(row.modelData.seconds) : ""].filter(part => part).join("    ") : "\u203a"
             }
             MouseArea {
                 anchors.fill: parent

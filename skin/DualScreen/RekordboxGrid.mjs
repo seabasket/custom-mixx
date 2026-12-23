@@ -79,12 +79,30 @@ function trackText(view, row, index) {
 // Returns an object that gives the analysis file for each track file, both as
 // paths from the top of the stick. The argument is the content of export.pdb.
 export function readAnalysisPaths(buffer) {
-    const view = new DataView(buffer);
+    const tracks = readTrackFiles(buffer);
     const paths = {};
-    forEachRow(view, tables.tracks, row => {
-        paths[normalizePath(trackText(view, row, filePathString))] = trackText(view, row, analyzePathString);
+    Object.keys(tracks).forEach(path => {
+        paths[path] = tracks[path].analysis;
     });
     return paths;
+}
+
+// Returns an object that gives, for each track file, its analysis file and the
+// key that rekordbox found.
+export function readTrackFiles(buffer) {
+    const view = new DataView(buffer);
+    const keys = {};
+    forEachRow(view, tables.keys, row => {
+        keys[view.getUint32(row, true)] = readText(view, row + 8);
+    });
+    const tracks = {};
+    forEachRow(view, tables.tracks, row => {
+        tracks[normalizePath(trackText(view, row, filePathString))] = {
+            analysis: trackText(view, row, analyzePathString),
+            key: keys[view.getUint32(row + 0x20, true)] ?? ""
+        };
+    });
+    return tracks;
 }
 
 // The tracks and playlists on the stick, for the browser.

@@ -63,14 +63,6 @@ assert.equal(extCues.loops[0].color, 0xffa500);
 assert.equal(extCues.memoryCues[0].color, null);
 assert.deepEqual(readCues(toArrayBuffer(analysis([{ time: 0.5, number: 1 }]))), { hotCues: [], memoryCues: [], loops: [], found: false });
 
-// Mixxx moves imported beats and cues by the same few milliseconds.
-const bars = load("BarNumbers.js");
-const rekordbox = { times: Array.from({ length: 20 }, (_, i) => 1 + i * 0.5), numbers: [] };
-const mixxxBeats = Array.from({ length: 24 }, (_, i) => i * 0.5 - 0.026);
-assert(Math.abs(bars.offset(mixxxBeats, rekordbox) + 0.026) < 1e-9);
-assert.equal(bars.offset([], rekordbox), 0);
-assert.equal(bars.offset(mixxxBeats, { times: [], numbers: [] }), 0);
-
 // Serato's database: fields of a 4-letter name and a length, texts in UTF-16.
 const field = (name, value) => {
     const data = Buffer.isBuffer(value) ? value : Buffer.from(value, "utf16le").swap16();
@@ -89,3 +81,39 @@ assert.deepEqual(serato.tracks.map(track => track.title), ["Alpha.mp3", "Groove"
 assert.deepEqual(serato.tracks[1], { id: 1, title: "Groove", artist: "DJ A", bpm: 126, key: "Am", path: "/Music/House/Groove.mp3", seconds: 226 });
 
 console.log("Sticks: ok");
+
+// Turning Mixxx's beat grid into rekordbox's
+const grid = load("GridMatch.js");
+const beatsAt = (bpm, first, count) => Array.from({ length: count }, (_, i) => first + i * 60 / bpm);
+const rekordboxGrid = beatsAt(128, 0.025, 300).map(time => Math.round(time * 1000) / 1000 - 0.026);
+const plan = mixxx => JSON.parse(JSON.stringify(grid.plan(mixxx, rekordboxGrid)));
+assert.deepEqual(plan([]), { action: "wait" });
+assert.deepEqual(plan(beatsAt(64, 0.1, 150)), { action: "press", key: "beats_set_double", steps: 1 });
+assert.deepEqual(plan(beatsAt(85.333, 0.1, 200)), { action: "press", key: "beats_set_threehalves", steps: 1 });
+assert.deepEqual(plan(beatsAt(127.93, 0.1, 300)), { action: "press", key: "beats_adjust_faster", steps: 7 });
+assert.deepEqual(plan(beatsAt(128.04, 0.1, 300)), { action: "press", key: "beats_adjust_slower", steps: 4 });
+// 0.1 s instead of -0.001 s: about 20 steps of 5 ms earlier
+assert.deepEqual(plan(beatsAt(128, 0.1, 300)), { action: "move", key: "beats_translate_move", steps: -20 });
+assert.deepEqual(plan(beatsAt(128, -0.0005, 300)), { action: "done" });
+// A beat late by a whole beat is in time too.
+assert.deepEqual(plan(beatsAt(128, -0.001 + 60 / 128, 300)), { action: "done" });
+const drifting = rekordboxGrid.map((time, i) => time + (i > 150 ? (i - 150) * 0.002 : 0));
+assert.deepEqual(JSON.parse(JSON.stringify(grid.plan(beatsAt(128, 0, 300), drifting))), { action: "variable" });
+assert.deepEqual(JSON.parse(JSON.stringify(grid.plan(beatsAt(128, 0, 300), []))), { action: "none" });
+
+console.log("Grids: ok");
+
+// How far Mixxx moves rekordbox's times, the same as mp3guessenc decides it.
+// The files are the start of MP3s of a tone: from LAME, from LAME without
+// its Info frame, from FFmpeg, and from LAME with a broken checksum.
+const { mp3Case, timingOffset } = await import("../skin/DualScreen/Mp3Delay.mjs");
+const caseOf = name => mp3Case(toArrayBuffer(fs.readFileSync(new URL(`./mp3/${name}.mp3`, import.meta.url))));
+assert.deepEqual(["lame", "notag", "lavc", "badcrc"].map(caseOf), ["D", "A", "B", "C"]);
+assert.equal(mp3Case(toArrayBuffer(Buffer.alloc(100))), "D");
+assert.equal(timingOffset("/a/b.MP3", "D", true), 50);
+assert.equal(timingOffset("/a/b.mp3", "D", false), 26);
+assert.equal(timingOffset("/a/b.mp3", "B", false), 0);
+assert.equal(timingOffset("/a/b.m4a", "", true), 48);
+assert.equal(timingOffset("/a/b.wav", "", true), 0);
+
+console.log("MP3 delay: ok");

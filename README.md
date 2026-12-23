@@ -49,9 +49,19 @@ BACK and USB select of a CDJ until the unit has real ones.
   stick. Above that are both sticks and **Mixxx library**, Mixxx's own tracks, playlists, crates and its Rekordbox view.
 - A deck that is playing does not load a track, so a slip on the knob cannot stop the music.
 
-Tracks loaded from the stick this way get rekordbox's hot cues on the pads. Mixxx works out their beats itself the
-first time, which takes a few seconds. A track that was once loaded from **Mixxx library**, then **Rekordbox**, keeps
-rekordbox's beats from then on.
+- **Folders** at the top of a stick shows its folders and files, also music that rekordbox never analyzed.
+
+## rekordbox's analysis
+
+A track from a rekordbox stick plays with rekordbox's beat grid, tempo, key, hot cues and memory cues, however it was
+loaded. Mixxx analyses every new track itself and a skin cannot set a grid, so the screens adjust Mixxx's grid with its
+own controls until it matches rekordbox's, within 2.5 milliseconds. That takes a moment after loading, while Mixxx
+finishes its analysis. MP3s are moved by the same few milliseconds as Mixxx's own rekordbox import moves them.
+
+When a track has no rekordbox analysis, such as a file rekordbox never saw, it keeps Mixxx's analysis, and a small
+orange warning under its title says **RB analysis not found, Mixxx analyzed**. rekordbox grids whose tempo changes
+within the track cannot be copied that way, and say **RB grid changes tempo, Mixxx analyzed**. The waveforms are always
+Mixxx's.
 
 ## Memory cues and loops
 
@@ -77,9 +87,7 @@ strip to make it the first of its bar. This lasts until you close Mixxx.
 Mixxx only holds decks together when both have sync on. To make another deck the master, hold BEAT SYNC on the FLX4, or
 press SHIFT + BEAT SYNC on the GRV6. While decks are synced, moving the tempo slider of one changes them all.
 
-For the beats that rekordbox found, load tracks once from **Mixxx library**, then **Rekordbox**. A track loaded from
-the stick's files comes without them, so sync has to wait until Mixxx has worked them out, and those can be off. Sync
-also needs **Quantize** to be on to line up the beats, and matches only the tempo without it.
+Sync needs **Quantize** to be on to line up the beats, and matches only the tempo without it.
 
 ## Not tried on a real controller yet
 
@@ -101,8 +109,9 @@ settings stay. Running the install command again does the same.
   `node tests/bars.test.mjs` checks how the first beat of each bar is found. `node tests/stick.test.mjs` checks reading
   the tracks, playlists and cues of rekordbox and Serato sticks.
 - `RekordboxGrid.mjs` and `SeratoLibrary.mjs` read the sticks, in `rekordboxWorker.mjs` so the screens do not wait.
-  `Sticks.qml` finds them, `PlayerBrowser.qml` and `BrowseColumn.qml` browse them, and `RekordboxCues.qml` handles
-  memory cues and the pads.
+  `Sticks.qml` finds them, `PlayerBrowser.qml` and `BrowseColumn.qml` browse them, `RekordboxBeats.qml` (with
+  `GridMatch.js` and `Mp3Delay.mjs`) gives tracks rekordbox's grid and key, and `RekordboxCues.qml` handles memory cues
+  and the pads.
 - `start.sh` and `start.ps1`: start Mixxx, remember the sound output, and start again without one if it does
   not open. `SoundPanel.qml` then asks for another.
 - `mixxx-version.txt`: the Mixxx build that the installers fetch from mixxx.org. Mixxx itself is not changed,
