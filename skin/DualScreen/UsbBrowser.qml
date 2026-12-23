@@ -160,6 +160,7 @@ Item {
         }
         inTracks = false;
         playlistRow = playlists.length > 0 ? 0 : -1;
+        trackRow = -1;
         openPlaylist();
     }
 

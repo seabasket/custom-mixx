@@ -10,6 +10,32 @@ index f5c6aae484..f31483a87d 100644
        src/qml/qmlspinnyposition.cpp
        src/qml/qmlvinylsignalquality.cpp
        src/qml/qmlvisibleeffectsmodel.cpp
+diff --git a/src/library/serato/seratofeature.cpp b/src/library/serato/seratofeature.cpp
+index 500b073c8d..1876a87cda 100644
+--- a/src/library/serato/seratofeature.cpp
++++ b/src/library/serato/seratofeature.cpp
+@@ -185,10 +185,18 @@ inline bool parseTrack(serato_track_t* track, QIODevice* buffer) {
+             track->genre = utf16beToQString(data, fieldSize);
+             break;
+         case FieldId::Length: {
+-            bool ok;
+-            int duration = utf16beToQString(data, fieldSize).toInt(&ok);
++            // Either seconds or a text like "04:12.34"
++            double duration = 0;
++            bool ok = false;
++            const auto parts = utf16beToQString(data, fieldSize).split(QChar(':'));
++            for (const QString& part : parts) {
++                duration = duration * 60 + part.toDouble(&ok);
++                if (!ok) {
++                    break;
++                }
++            }
+             if (ok) {
+-                track->duration = duration;
++                track->duration = static_cast<int>(duration);
+             }
+             break;
+         }
 diff --git a/src/qml/qmlusblibrary.cpp b/src/qml/qmlusblibrary.cpp
 new file mode 100644
 index 0000000000..a81a41becd

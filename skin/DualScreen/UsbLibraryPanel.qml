@@ -10,11 +10,11 @@ Rectangle {
     required property real unit
 
     readonly property var columns: [
-        { role: "title", label: "Title", width: 0.32 },
-        { role: "artist", label: "Artist", width: 0.24 },
+        { role: "title", label: "Title", width: 0.31 },
+        { role: "artist", label: "Artist", width: 0.22 },
         { role: "bpm", label: "BPM", width: 0.1 },
-        { role: "key", label: "Key", width: 0.09 },
-        { role: "genre", label: "Genre", width: 0.16 },
+        { role: "key", label: "Key", width: 0.13 },
+        { role: "genre", label: "Genre", width: 0.15 },
         { role: "duration", label: "Time", width: 0.09 }
     ]
     readonly property string hint: {

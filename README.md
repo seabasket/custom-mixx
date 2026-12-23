@@ -25,12 +25,24 @@ After that, open "Dual Screen Mixxx" from Spotlight or the Start menu.
 2. Mixxx asks for your music folder. Any folder will do if you only play from USB sticks.
 3. Mixxx asks for a sound output. Choose your controller: it gets the main sound and the headphones. On a Mac,
    a connected FLX4 or GRV6 is chosen for you.
-4. Rekordbox sticks are under **Browse**, then **Rekordbox**.
+4. Plug in a USB stick with a rekordbox or Serato library and press **Browse**.
 
 Mixxx uses the same output next time, and asks again if it is not connected. To change it, press **Setup**,
 then **Sound and controller settings**.
 
 With two displays, **Setup**, then **Fill both screens** puts one side on each.
+
+## Playing from a USB stick
+
+**Browse** shows the playlists on every stick that is plugged in, and the songs in them with BPM, key, genre and time.
+Files and folders of the stick are not shown, and neither is music on the computer.
+
+- Turn the BROWSE knob to move and press it to open a folder or a playlist. LOAD puts the song on that deck. On the
+  GRV6, BACK leads back to the playlists. On the FLX4, press the knob again.
+- With a mouse or a touch screen, double-click a song to load it. Press the name of a column to sort by it.
+- A song does not load on a deck that is playing.
+- Export the stick from rekordbox with the normal Device Library. The newer Device Library Plus alone cannot be read.
+- After you change a stick on the same computer, unplug it and plug it in again.
 
 ## Beat matching
 
@@ -62,9 +74,12 @@ settings stay. Running the install command again does the same.
   `node tests/bars.test.mjs` checks how the first beat of each bar is found.
 - `start.sh` and `start.ps1`: start Mixxx, remember the sound output, and start again without one if it does
   not open. `SoundPanel.qml` then asks for another.
-- `mixxx-version.txt`: the Mixxx build that the installers fetch from mixxx.org. Mixxx itself is not changed,
-  except that on a Mac the private copy is signed again without Apple's sandbox so it can read this app's folder.
+- `mixxx`: our changes to Mixxx, which give the skin the rekordbox and Serato libraries.
+- `mixxx-version.txt`: the Mixxx commit, and a number for our changes to it. GitHub builds that version when this file
+  or a patch changes, and keeps it under Releases, where the installers fetch it. On a Mac, the installer signs the
+  copy again without Apple's sandbox so it can read this app's folder.
 
-To release a change, raise the version in `skin/DualScreen/Version.js` and push to `main`.
+To release a change, raise the version in `skin/DualScreen/Version.js` and push to `main`. After a change
+to a patch, also raise the number at the end of `mixxx-version.txt`, and wait for its release before you push to `main`.
 
 Mixxx is licensed under the GPL, version 2 or later, and so is this.
