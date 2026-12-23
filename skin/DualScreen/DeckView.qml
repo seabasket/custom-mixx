@@ -1,0 +1,378 @@
+import Mixxx 1.0 as Mixxx
+import Mixxx.Controls 1.0 as MixxxControls
+import QtQuick
+import "DeckColors.js" as DeckColors
+
+// The selected deck.
+Item {
+    id: root
+
+    required property string group
+    required property real unit
+    property bool browsing: false
+    readonly property var player: Mixxx.PlayerManager.getPlayer(group)
+    readonly property var track: player?.currentTrack
+    readonly property bool loaded: player?.isLoaded ?? false
+    readonly property bool playing: playControl.value > 0
+    readonly property color deckColor: DeckColors.forGroup(group)
+    readonly property real remaining: durationControl.value * (1 - positionControl.value)
+    readonly property bool ending: loaded && playing && remaining < 30
+
+    signal trackLoaded
+
+    Mixxx.ControlProxy { id: playControl; group: root.group; key: "play_indicator" }
+    Mixxx.ControlProxy { id: durationControl; group: root.group; key: "duration" }
+    Mixxx.ControlProxy { id: positionControl; group: root.group; key: "playposition" }
+    Mixxx.ControlProxy { id: bpmControl; group: root.group; key: "bpm" }
+    Mixxx.ControlProxy { id: rateControl; group: root.group; key: "rate_ratio" }
+    Mixxx.ControlProxy { id: syncControl; group: root.group; key: "sync_enabled" }
+    Mixxx.ControlProxy { id: leaderControl; group: root.group; key: "sync_leader" }
+    Mixxx.ControlProxy { id: keylockControl; group: root.group; key: "keylock" }
+    Mixxx.ControlProxy { id: quantizeControl; group: root.group; key: "quantize" }
+    Mixxx.ControlProxy { id: slipControl; group: root.group; key: "slip_enabled" }
+    Mixxx.ControlProxy { id: loopControl; group: root.group; key: "loop_enabled" }
+    Mixxx.ControlProxy { id: loopSizeControl; group: root.group; key: "beatloop_size" }
+    Mixxx.ControlProxy { id: jumpSizeControl; group: root.group; key: "beatjump_size" }
+    Mixxx.ControlProxy { id: vuControl; group: root.group; key: "vu_meter" }
+    Mixxx.ControlProxy {
+        group: root.group
+        key: "track_loaded"
+
+        onValueChanged: {
+            if (value > 0) {
+                root.trackLoaded();
+            }
+        }
+    }
+
+    // Header
+    Rectangle {
+        id: header
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        color: "#17171b"
+        height: 84 * root.unit
+
+        Rectangle {
+            id: badge
+
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.top: parent.top
+            color: root.deckColor
+            width: height
+
+            Label {
+                anchors.centerIn: parent
+                color: "#0b0b0d"
+                font.bold: true
+                font.pixelSize: 56 * root.unit
+                text: DeckColors.number(root.group)
+            }
+        }
+        Rectangle {
+            anchors.fill: cover
+            color: "#222227"
+        }
+        Image {
+            id: cover
+
+            anchors.bottom: parent.bottom
+            anchors.left: badge.right
+            anchors.top: parent.top
+            asynchronous: true
+            fillMode: Image.PreserveAspectCrop
+            source: root.loaded ? (root.track?.coverArtUrl ?? "") : ""
+            sourceSize.height: 168
+            sourceSize.width: 168
+            width: root.loaded ? height : 0
+        }
+        Column {
+            anchors.left: cover.right
+            anchors.leftMargin: 14 * root.unit
+            anchors.right: timeLabel.left
+            anchors.rightMargin: 14 * root.unit
+            anchors.verticalCenter: parent.verticalCenter
+
+            Label {
+                font.bold: true
+                font.pixelSize: 26 * root.unit
+                text: root.loaded ? (root.track?.title ?? "") : "No track loaded"
+                width: parent.width
+            }
+            Label {
+                color: "#b4b4ba"
+                font.pixelSize: 19 * root.unit
+                text: root.loaded ? (root.track?.artist ?? "") : ""
+                width: parent.width
+            }
+        }
+        Label {
+            id: timeLabel
+
+            anchors.right: parent.right
+            anchors.rightMargin: 16 * root.unit
+            anchors.verticalCenter: parent.verticalCenter
+            color: root.ending ? "#ff5a4f" : "#f2f2f2"
+            font.bold: true
+            font.pixelSize: 48 * root.unit
+            text: root.loaded ? "-" + DeckColors.time(root.remaining) : ""
+        }
+    }
+
+    // Scrolling waveform
+    Rectangle {
+        id: waveformArea
+
+        anchors.bottom: overviewArea.top
+        anchors.bottomMargin: 6 * root.unit
+        anchors.left: parent.left
+        anchors.right: vuMeter.left
+        anchors.top: header.bottom
+        clip: true
+        color: "#000000"
+
+        WaveformDisplay {
+            anchors.fill: parent
+            group: root.group
+            visible: !root.browsing
+        }
+    }
+    Rectangle {
+        id: vuMeter
+
+        anchors.bottom: waveformArea.bottom
+        anchors.right: parent.right
+        anchors.top: waveformArea.top
+        color: "#17171b"
+        width: 14 * root.unit
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            color: vuControl.value > 0.95 ? "#ff5a4f" : root.deckColor
+            height: parent.height * Math.min(1, vuControl.value)
+        }
+    }
+
+    // Whole-track overview
+    Item {
+        id: overviewArea
+
+        anchors.bottom: statusRow.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 64 * root.unit
+
+        MixxxControls.WaveformOverview {
+            anchors.fill: parent
+            channels: Mixxx.WaveformOverview.Channels.BothChannels
+            colorHigh: "#D9D9D9"
+            colorLow: "#85c85b"
+            colorMid: "#01dcfc"
+            group: root.group
+            renderer: Mixxx.WaveformOverview.Renderer.RGB
+        }
+        Repeater {
+            model: 8
+
+            Hotcue {
+                id: marker
+
+                required property int index
+
+                group: root.group
+                hotcueNumber: index + 1
+
+                Mixxx.ControlProxy {
+                    id: markerPosition
+
+                    group: root.group
+                    key: "hotcue_" + marker.hotcueNumber + "_position"
+                }
+                Mixxx.ControlProxy {
+                    id: samplesControl
+
+                    group: root.group
+                    key: "track_samples"
+                }
+                Rectangle {
+                    color: marker.color
+                    height: overviewArea.height
+                    visible: marker.isSet && samplesControl.value > 0
+                    width: 3 * root.unit
+                    x: samplesControl.value > 0 ? overviewArea.width * markerPosition.value / samplesControl.value : 0
+                }
+            }
+        }
+        Rectangle {
+            color: "#80000000"
+            height: parent.height
+            visible: root.loaded
+            width: Math.max(0, Math.min(1, positionControl.value)) * parent.width
+        }
+        Rectangle {
+            color: "#ffffff"
+            height: parent.height
+            visible: root.loaded
+            width: 3 * root.unit
+            x: positionControl.value * parent.width - width / 2
+        }
+        MouseArea {
+            anchors.fill: parent
+
+            onClicked: mouse => {
+                // Never jump a playing deck on a stray touch.
+                if (root.loaded && !root.playing) {
+                    positionControl.value = mouse.x / width;
+                }
+            }
+        }
+    }
+
+    // Tempo, loop and mode states
+    Item {
+        id: statusRow
+
+        anchors.bottom: pads.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 76 * root.unit
+
+        Row {
+            anchors.left: parent.left
+            anchors.leftMargin: 16 * root.unit
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 26 * root.unit
+
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                font.bold: true
+                font.pixelSize: 44 * root.unit
+                text: root.loaded ? bpmControl.value.toFixed(1) : "---.-"
+            }
+            Repeater {
+                model: [
+                    { name: "Tempo", value: ((rateControl.value - 1) * 100).toFixed(2) + "%", on: false },
+                    { name: "Key", value: root.loaded ? (root.track?.keyText || "-") : "-", on: false },
+                    { name: "Loop", value: root.beats(loopSizeControl.value), on: loopControl.value > 0 },
+                    { name: "Jump", value: root.beats(jumpSizeControl.value), on: false }
+                ]
+
+                Column {
+                    required property var modelData
+
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Label {
+                        color: "#b4b4ba"
+                        font.pixelSize: 15 * root.unit
+                        text: parent.modelData.name
+                    }
+                    Label {
+                        color: parent.modelData.on ? "#5fe07a" : "#f2f2f2"
+                        font.bold: true
+                        font.pixelSize: 24 * root.unit
+                        text: parent.modelData.value
+                    }
+                }
+            }
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 16 * root.unit
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8 * root.unit
+
+            Repeater {
+                model: [
+                    { name: leaderControl.value > 0 ? "Leader" : "Sync", on: syncControl.value > 0 },
+                    { name: "Key lock", on: keylockControl.value > 0 },
+                    { name: "Quantize", on: quantizeControl.value > 0 },
+                    { name: "Slip", on: slipControl.value > 0 }
+                ]
+
+                Rectangle {
+                    required property var modelData
+
+                    color: modelData.on ? root.deckColor : "#222227"
+                    height: 34 * root.unit
+                    radius: 4 * root.unit
+                    width: stateLabel.implicitWidth + 20 * root.unit
+
+                    Label {
+                        id: stateLabel
+
+                        anchors.centerIn: parent
+                        color: parent.modelData.on ? "#0b0b0d" : "#8a8a90"
+                        font.pixelSize: 16 * root.unit
+                        text: parent.modelData.name
+                    }
+                }
+            }
+        }
+    }
+
+    // Hot cues in the same 4 x 2 order as the pads
+    Grid {
+        id: pads
+
+        readonly property real gap: 6 * root.unit
+
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: gap
+        anchors.left: parent.left
+        anchors.leftMargin: gap
+        anchors.right: parent.right
+        anchors.rightMargin: gap
+        columns: 4
+        spacing: gap
+
+        Repeater {
+            model: 8
+
+            Rectangle {
+                id: pad
+
+                required property int index
+
+                border.color: hotcue.isSet ? hotcue.color : "#2a2a30"
+                border.width: 2
+                color: hotcue.isSet ? Qt.darker(hotcue.color, 2.6) : "transparent"
+                height: 44 * root.unit
+                radius: 4 * root.unit
+                width: (pads.width - 3 * pads.gap) / 4
+
+                Hotcue {
+                    id: hotcue
+
+                    group: root.group
+                    hotcueNumber: pad.index + 1
+                }
+                Label {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12 * root.unit
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: hotcue.isSet ? "#ffffff" : "#6a6a70"
+                    font.bold: true
+                    font.pixelSize: 20 * root.unit
+                    text: "ABCDEFGH".charAt(pad.index)
+                }
+                MouseArea {
+                    anchors.fill: parent
+
+                    onPressed: hotcue.activate = 1
+                    onReleased: hotcue.activate = 0
+                    onCanceled: hotcue.activate = 0
+                }
+            }
+        }
+    }
+
+    function beats(size) {
+        return size >= 1 ? size.toString() : "1/" + Math.round(1 / size);
+    }
+}

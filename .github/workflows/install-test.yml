@@ -1,0 +1,87 @@
+name: Install test
+
+# Installs on a clean Mac and a clean Windows computer, starts Mixxx and checks
+# that the screens load. Screenshots are kept with each run.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [skin/**, controllers/**, install.*, mixxx-version.txt, .github/workflows/install-test.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: ./install.sh --from "$PWD"
+      - name: Install again, as an update
+        run: ./install.sh --from "$PWD"
+      - name: Start and check
+        run: |
+          root="$HOME/Library/Application Support/DualScreenMixxx"
+          open "$HOME/Applications/Dual Screen Mixxx.app"
+          sleep 30
+          screencapture -x first.png || true
+          osascript -e 'tell application "System Events" to key code 36' || true
+          sleep 30
+          screencapture -x second.png || true
+          pgrep -fl "$root/app/"
+          cp "$root/settings/mixxx.log" .
+          cat "$root/settings/mixxx.cfg"
+          grep -E "DualScreen|qml" mixxx.log | head -40 || true
+          grep -q "Failed to load QML" mixxx.log && exit 1
+          grep -q "Failed to find configured skin" mixxx.log && exit 1
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: |
+            *.png
+            mixxx.log
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -From "$PWD"
+      - name: Install again, as an update
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -From "$PWD"
+      - name: Start and check
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Save-Screen($name) {
+              $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $image = New-Object Drawing.Bitmap $bounds.Width, $bounds.Height
+              [Drawing.Graphics]::FromImage($image).CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
+              $image.Save("$PWD\$name")
+          }
+          $root = "$env:LOCALAPPDATA\DualScreenMixxx"
+          Invoke-Item "$([Environment]::GetFolderPath('Desktop'))\Dual Screen Mixxx.lnk"
+          Start-Sleep 30
+          Save-Screen first.png
+          [Windows.Forms.SendKeys]::SendWait("{ENTER}")
+          Start-Sleep 30
+          Save-Screen second.png
+          Get-Process mixxx | Format-Table Id, Path
+          Copy-Item "$root\settings\mixxx.log" .
+          Get-Content "$root\settings\mixxx.cfg"
+          Select-String -Path mixxx.log -Pattern "DualScreen|qml" | Select-Object -First 40
+          if (Select-String -Path mixxx.log -Pattern "Failed to load QML|Failed to find configured skin") { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            *.png
+            mixxx.log
