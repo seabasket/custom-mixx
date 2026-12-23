@@ -152,6 +152,9 @@ ApplicationWindow {
         }
     }
 
+    Sticks {
+        id: usbSticks
+    }
     Loader {
         id: beatsLoader
 
@@ -169,6 +172,7 @@ ApplicationWindow {
             beats: beatsLoader.item
             otherBrowseKey: "dual_browse_right"
             otherGroup: rightScreen.item?.masterGroup ?? "[Channel2]"
+            sticks: usbSticks
             updater: versionUpdater
         }
     }
@@ -213,6 +217,7 @@ ApplicationWindow {
                 beats: beatsLoader.item
                 otherBrowseKey: "dual_browse_left"
                 otherGroup: leftScreen.item?.masterGroup ?? "[Channel1]"
+                sticks: usbSticks
                 updater: versionUpdater
             }
         }

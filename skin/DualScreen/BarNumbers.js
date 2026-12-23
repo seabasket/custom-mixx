@@ -33,3 +33,27 @@ function count(beats, rekordbox) {
     }
     return numbers;
 }
+
+// How much later the beats of Mixxx are than those of rekordbox, in seconds.
+// Mixxx moves everything it imports from rekordbox by the same amount, because
+// of how MP3 files are read, so cues from the stick need the same move.
+// 0 if the beats do not match.
+function offset(beats, rekordbox) {
+    const times = rekordbox.times;
+    const differences = [];
+    let nearest = 0;
+    for (let i = 0; i < beats.length && times.length > 1; i++) {
+        while (nearest + 1 < times.length && Math.abs(times[nearest + 1] - beats[i]) <= Math.abs(times[nearest] - beats[i])) {
+            nearest++;
+        }
+        const neighbor = nearest > 0 ? nearest - 1 : 1;
+        if (Math.abs(times[nearest] - beats[i]) < Math.abs(times[nearest] - times[neighbor]) * 0.4) {
+            differences.push(beats[i] - times[nearest]);
+        }
+    }
+    if (differences.length === 0) {
+        return 0;
+    }
+    differences.sort((a, b) => a - b);
+    return differences[differences.length >> 1];
+}
