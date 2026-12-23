@@ -38,10 +38,10 @@ index 500b073c8d..1876a87cda 100644
          }
 diff --git a/src/qml/qmlusblibrary.cpp b/src/qml/qmlusblibrary.cpp
 new file mode 100644
-index 0000000000..a81a41becd
+index 0000000000..e84654567e
 --- /dev/null
 +++ b/src/qml/qmlusblibrary.cpp
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,606 @@
 +#include "qml/qmlusblibrary.h"
 +
 +#include <QCollator>
@@ -228,6 +228,21 @@ index 0000000000..a81a41becd
 +    const TrackPointer pTrack = pTrackModel->getTrack(sourceIndex);
 +    if (!pTrack) {
 +        return nullptr;
++    }
++    // Mixxx keeps the names of a song that it loaded before. Show what is in
++    // the list, which may come from a newer export.
++    const auto* pPlaylistModel = qobject_cast<BaseTrackTableModel*>(sourceModel());
++    const auto text = [&](ColumnCache::Column column) {
++        return sourceIndex.siblingAtColumn(pPlaylistModel->fieldIndex(column))
++                .data(Qt::DisplayRole)
++                .toString();
++    };
++    if (pPlaylistModel) {
++        const QString title = text(ColumnCache::COLUMN_LIBRARYTABLE_TITLE);
++        if (!title.isEmpty()) {
++            pTrack->setTitle(title);
++            pTrack->setArtist(text(ColumnCache::COLUMN_LIBRARYTABLE_ARTIST));
++        }
 +    }
 +    return make_qml_owned<QmlTrackProxy>(pTrack).get();
 +}
