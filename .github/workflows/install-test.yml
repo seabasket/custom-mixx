@@ -34,6 +34,11 @@ jobs:
         run: ./install.sh --from "$PWD"
       - name: Install again, as an update
         run: ./install.sh --from "$PWD"
+      - name: Plug in an imitation of a USB stick
+        run: |
+          hdiutil create -size 40m -fs "MS-DOS FAT32" -volname TESTSTICK stick.dmg
+          hdiutil attach stick.dmg
+          node tests/make-stick.mjs /Volumes/TESTSTICK
       - name: Start and check
         run: |
           root="$HOME/Library/Application Support/DualScreenMixxx"
@@ -58,7 +63,7 @@ jobs:
           grep -E "qml:|\.qml|Critical|critical" mixxx.log | head -6 | sed 's/^/::notice title=Log::/' || true
           grep -q "Failed to load QML" mixxx.log && exit 1
           grep -q "Failed to find configured skin" mixxx.log && exit 1
-          exit 0
+          python3 tests/check-libraries.py "$root/settings/mixxxdb.sqlite"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -78,6 +83,12 @@ jobs:
       - name: Install again, as an update
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -From "$PWD"
+      - name: Plug in an imitation of a USB stick
+        shell: powershell
+        run: |
+          mkdir stick
+          subst X: "$PWD\stick"
+          node tests/make-stick.mjs X:/
       - name: Start and check
         shell: powershell
         run: |
@@ -105,6 +116,8 @@ jobs:
           Write-Output "::notice title=Screens::$(@(Select-String -Path mixxx.log -Pattern 'qml.*(Error|Warning|undefined|not defined)').Count) screen errors, $(@(Get-Process mixxx -ErrorAction SilentlyContinue).Count) running, skin: $((Select-String -Path "$root\settings\mixxx.cfg" -Pattern ResizableSkin).Line)"
           Select-String -Path mixxx.log -Pattern "qml:|\.qml|critical" | Select-Object -First 6 | ForEach-Object { Write-Output "::notice title=Log::$($_.Line)" }
           if (Select-String -Path mixxx.log -Pattern "Failed to load QML|Failed to find configured skin") { exit 1 }
+          python tests/check-libraries.py "$root\settings\mixxxdb.sqlite"
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:

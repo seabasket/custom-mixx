@@ -11,7 +11,7 @@ index f5c6aae484..f31483a87d 100644
        src/qml/qmlvinylsignalquality.cpp
        src/qml/qmlvisibleeffectsmodel.cpp
 diff --git a/src/library/serato/seratofeature.cpp b/src/library/serato/seratofeature.cpp
-index 500b073c8d..1876a87cda 100644
+index 500b073c8d..3579b02886 100644
 --- a/src/library/serato/seratofeature.cpp
 +++ b/src/library/serato/seratofeature.cpp
 @@ -185,10 +185,18 @@ inline bool parseTrack(serato_track_t* track, QIODevice* buffer) {
@@ -36,6 +36,15 @@ index 500b073c8d..1876a87cda 100644
              }
              break;
          }
+@@ -335,7 +343,7 @@ QString parseCrate(
+         const QString& databasePath,
+         const QString& crateFilePath,
+         const QMap<QString, int>& trackIdMap) {
+-    QString crateName = QFileInfo(crateFilePath).baseName();
++    QString crateName = QFileInfo(crateFilePath).completeBaseName();
+     qDebug() << "Parsing crate"
+              << crateName
+              << "at" << crateFilePath;
 diff --git a/src/qml/qmlusblibrary.cpp b/src/qml/qmlusblibrary.cpp
 new file mode 100644
 index 0000000000..e84654567e
