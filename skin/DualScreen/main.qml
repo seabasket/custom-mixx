@@ -147,17 +147,17 @@ ApplicationWindow {
         Loader {
             id: loader
 
-            active: masterBeatsLoader.item !== null
+            active: beatsLoader.item?.ready ?? false
             anchors.fill: parent
         }
     }
 
     Loader {
-        id: masterBeatsLoader
+        id: beatsLoader
 
         active: root.decksReady
 
-        sourceComponent: MasterBeats {}
+        sourceComponent: Beats {}
     }
     ScreenLoader {
         id: leftScreen
@@ -166,9 +166,9 @@ ApplicationWindow {
             browseKey: "dual_browse_left"
             groups: ["[Channel1]", "[Channel3]"]
             layerKey: "dual_left_layer"
-            masterBeats: masterBeatsLoader.item
+            beats: beatsLoader.item
             otherBrowseKey: "dual_browse_right"
-            otherGroup: rightScreen.item?.group ?? "[Channel2]"
+            otherGroup: rightScreen.item?.masterGroup ?? "[Channel2]"
             updater: versionUpdater
         }
     }
@@ -210,9 +210,9 @@ ApplicationWindow {
                 browseKey: "dual_browse_right"
                 groups: ["[Channel2]", "[Channel4]"]
                 layerKey: "dual_right_layer"
-                masterBeats: masterBeatsLoader.item
+                beats: beatsLoader.item
                 otherBrowseKey: "dual_browse_left"
-                otherGroup: leftScreen.item?.group ?? "[Channel1]"
+                otherGroup: leftScreen.item?.masterGroup ?? "[Channel1]"
                 updater: versionUpdater
             }
         }

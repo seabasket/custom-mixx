@@ -8,9 +8,9 @@ Item {
     id: root
 
     required property string group
-    // The deck on the other screen
+    required property var beats
+    // The deck on the other screen to beat match with
     required property string otherGroup
-    required property var masterBeats
     required property real unit
     property bool browsing: false
     readonly property var player: Mixxx.PlayerManager.getPlayer(group)
@@ -133,7 +133,7 @@ Item {
         anchors.right: waveformArea.right
         anchors.top: header.bottom
         height: 34 * root.unit
-        master: root.masterBeats
+        master: root.beats.master
         unit: root.unit
         visible: !root.browsing
         zoom: waveform.zoom
@@ -158,6 +158,13 @@ Item {
             group: root.group
             visible: !root.browsing
         }
+        BeatLines {
+            anchors.fill: parent
+            deck: root.beats.deck(root.group)
+            unit: root.unit
+            visible: !root.browsing
+            zoom: waveform.zoom
+        }
     }
 
     // The deck to beat match with
@@ -168,7 +175,7 @@ Item {
         anchors.bottomMargin: 6 * root.unit
         anchors.left: waveformArea.left
         anchors.right: waveformArea.right
-        group: root.otherGroup
+        deck: root.beats.deck(root.otherGroup)
         height: 48 * root.unit
         unit: root.unit
         visible: !root.browsing
@@ -292,8 +299,8 @@ Item {
                 model: [
                     { name: "Tempo", value: ((rateControl.value - 1) * 100).toFixed(2) + "%", on: false },
                     { name: "Key", value: root.loaded ? (root.track?.keyText || "-") : "-", on: false },
-                    { name: "Loop", value: root.beats(loopSizeControl.value), on: loopControl.value > 0 },
-                    { name: "Jump", value: root.beats(jumpSizeControl.value), on: false }
+                    { name: "Loop", value: root.beatCount(loopSizeControl.value), on: loopControl.value > 0 },
+                    { name: "Jump", value: root.beatCount(jumpSizeControl.value), on: false }
                 ]
 
                 Column {
@@ -406,7 +413,7 @@ Item {
         }
     }
 
-    function beats(size) {
+    function beatCount(size) {
         return size >= 1 ? size.toString() : "1/" + Math.round(1 / size);
     }
 }
