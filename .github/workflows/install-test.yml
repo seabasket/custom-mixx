@@ -5,7 +5,7 @@ name: Install test
 on:
   workflow_dispatch:
   push:
-    branches: [main, cdj-browse-and-memory-cues]
+    branches: [main]
     paths: [skin/**, controllers/**, install.*, start.*, mixxx-version.txt, tests/**, tools/**, .github/workflows/install-test.yml]
 
 permissions:
