@@ -9,16 +9,13 @@ follow the deck select buttons, and a strip at the bottom shows the deck that is
 You need a Mac with an Apple chip, or a 64-bit Windows computer. A normal Mixxx on the same computer
 is not touched.
 
-While this repository is private, you also need an account that can see it. Install
-[GitHub CLI](https://cli.github.com), open Terminal or PowerShell and run `gh auth login` once.
+**Mac**: open Terminal, paste this and press Return.
 
-**Mac**, in Terminal:
+    curl -fsSL https://raw.githubusercontent.com/seabasket/custom-mixx/main/install.sh -o /tmp/install.sh && bash /tmp/install.sh --start
 
-    gh api repos/seabasket/custom-mixx/contents/install.sh -H "Accept: application/vnd.github.raw" > /tmp/install.sh && bash /tmp/install.sh --start
+**Windows**: open PowerShell, paste this and press Enter.
 
-**Windows**, in PowerShell:
-
-    gh api repos/seabasket/custom-mixx/contents/install.ps1 -H "Accept: application/vnd.github.raw" > "$env:TEMP\install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install.ps1" -Start
+    irm https://raw.githubusercontent.com/seabasket/custom-mixx/main/install.ps1 -OutFile "$env:TEMP\install.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install.ps1" -Start
 
 After that, open "Dual Screen Mixxx" from Spotlight or the Start menu.
 
@@ -39,11 +36,8 @@ If the platter moves the track too far or too little on the GRV6, change `jogSte
 
 ## Update
 
-Press **Setup**, then the update button. Mixxx closes, updates and opens again. Your library and
+The **Setup** panel says when there is a newer version. Press its update button. Mixxx closes, updates and opens again. Your library and
 settings stay. Running the install command again does the same.
-
-While the repository is private, Mixxx cannot see on its own whether there is a newer version. The
-button then says "Try the update anyway".
 
 ## For developers
 
