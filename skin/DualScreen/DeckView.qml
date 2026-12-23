@@ -23,6 +23,12 @@ Item {
 
     signal trackLoaded
 
+    // rekordbox's grid and key, or Mixxx's where there is none
+    RekordboxBeats {
+        id: rekordboxBeats
+
+        deck: root.beats.deck(root.group)
+    }
     // rekordbox's memory cues and loops, and the pads kept to its hot cues
     RekordboxCues {
         id: rekordboxCues
@@ -108,9 +114,35 @@ Item {
 
             Label {
                 font.bold: true
-                font.pixelSize: 26 * root.unit
+                font.pixelSize: (rekordboxBeats.usesMixxxAnalysis ? 24 : 26) * root.unit
                 text: root.loaded ? (root.track?.title ?? "") : "No track loaded"
                 width: parent.width
+            }
+            // The track has no rekordbox analysis, so its beats are Mixxx's.
+            Row {
+                spacing: 6 * root.unit
+                visible: rekordboxBeats.usesMixxxAnalysis
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: "#ffb020"
+                    height: 15 * root.unit
+                    radius: height / 2
+                    width: height
+
+                    Label {
+                        anchors.centerIn: parent
+                        color: "#0b0b0d"
+                        font.bold: true
+                        font.pixelSize: 12 * root.unit
+                        text: "!"
+                    }
+                }
+                Label {
+                    color: "#ffb020"
+                    font.pixelSize: 14 * root.unit
+                    text: rekordboxBeats.warning
+                }
             }
             Label {
                 color: "#b4b4ba"
