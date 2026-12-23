@@ -21,10 +21,11 @@ After that, open "Dual Screen Mixxx" from Spotlight or the Start menu.
 
 ## First start
 
-1. Mixxx asks for your music folder. Any folder will do if you only play from USB sticks.
-2. Press **Setup**, then **Sound and controller settings**, then **Sound Hardware**. Choose your controller
-   for Main (channels 1-2) and Headphones (channels 3-4).
-3. Plug in the controller before you start Mixxx. It is recognised by itself.
+1. Plug in the controller before you start Mixxx. It is recognised by itself.
+2. Mixxx asks for your music folder. Any folder will do if you only play from USB sticks.
+3. On a Mac, sound goes to the controller. On Windows, or if you hear nothing, press **Setup**, then
+   **Sound and controller settings**, then **Sound Hardware**. Choose your controller for Main
+   (channels 1-2) and Headphones (channels 3-4).
 4. Rekordbox sticks are under **Browse**, then **Rekordbox**.
 
 With two displays, **Setup**, then **Fill both screens** puts one side on each.
@@ -46,6 +47,8 @@ settings stay. Running the install command again does the same.
   AlphaTheta's MIDI list and learned from Jörg Beyer's [mapping](https://github.com/mixxxdj/mixxx/pull/15801).
   Its XML file is written by `tools/make_grv6_mapping.py`.
 - `tests`: `node tests/grv6-mapping.test.js` checks the GRV6 mapping without a controller.
+- `start.sh` and `start.ps1`: start Mixxx, and start it again without sound if it quits because a sound output
+  does not open.
 - `mixxx-version.txt`: the Mixxx build that the installers fetch from mixxx.org. Mixxx itself is not changed,
   except that on a Mac the private copy is signed again without Apple's sandbox so it can read this app's folder.
 

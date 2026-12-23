@@ -43,11 +43,14 @@ function Add-Setting([string]$Path, [string]$Section, [string]$Key, [string]$Val
     [IO.File]::WriteAllLines($Path, [string[]]$lines, (New-Object Text.UTF8Encoding $false))
 }
 
-function New-Shortcut([string]$Path, [string]$Target, [string]$Arguments) {
+function New-Shortcut([string]$Path, [string]$Target, [string]$Arguments, [string]$Icon) {
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
     $shortcut.TargetPath = $Target
     $shortcut.Arguments = $Arguments
-    $shortcut.WorkingDirectory = Split-Path $Target
+    $shortcut.WorkingDirectory = $root
+    $shortcut.IconLocation = "$Icon,0"
+    # Minimised, because PowerShell shows a window for a moment.
+    $shortcut.WindowStyle = 7
     $shortcut.Save()
 }
 
@@ -126,7 +129,7 @@ try {
     Copy-Item -Recurse (Join-Path $From "skin\DualScreen") $skin
     Remove-Item "$settings\controllers\DualScreen-*"
     Copy-Item (Join-Path $From "controllers\*") "$settings\controllers"
-    Copy-Item (Join-Path $From "install.ps1") $root
+    Copy-Item (Join-Path $From "install.ps1"), (Join-Path $From "start.ps1") $root
 
     $config = "$settings\mixxx.cfg"
     Add-Setting $config "Config" "ResizableSkin" "DualScreen"
@@ -147,15 +150,15 @@ if errorlevel 1 (
 )
 '@
 
-    # --developer is what lets Mixxx load a skin written in QML.
-    $arguments = "--developer --settings-path `"$settings`""
-    New-Shortcut (Join-Path ([Environment]::GetFolderPath("Programs")) "Dual Screen Mixxx.lnk") $exe $arguments
-    New-Shortcut (Join-Path ([Environment]::GetFolderPath("Desktop")) "Dual Screen Mixxx.lnk") $exe $arguments
+    $shell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$root\start.ps1`""
+    New-Shortcut (Join-Path ([Environment]::GetFolderPath("Programs")) "Dual Screen Mixxx.lnk") $shell $arguments $exe
+    New-Shortcut (Join-Path ([Environment]::GetFolderPath("Desktop")) "Dual Screen Mixxx.lnk") $shell $arguments $exe
 
     $version = [regex]::Match((Get-Content -Raw "$skin\Version.js"), 'const version = "(.*?)"').Groups[1].Value
     Write-Host ""
     Write-Host "Version $version is installed. Open `"Dual Screen Mixxx`" from the desktop or the Start menu."
-    if ($Start) { Start-Process $exe $arguments }
+    if ($Start) { Start-Process $shell $arguments -WindowStyle Hidden }
 } catch {
     Write-Host ""
     Write-Host "Not installed: $($_.Exception.Message)" -ForegroundColor Red

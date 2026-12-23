@@ -54,11 +54,11 @@ if [ -z "$from" ]; then
 fi
 
 for _ in $(seq 30); do
-    pgrep -f "$root/app/" >/dev/null || break
+    pgrep -f "$root/app/Mixxx.app/Contents/MacOS/" >/dev/null || break
     echo "Waiting for Mixxx to close..."
     sleep 2
 done
-pgrep -f "$root/app/" >/dev/null && fail "Mixxx is still open. Quit it and try again."
+pgrep -f "$root/app/Mixxx.app/Contents/MacOS/" >/dev/null && fail "Mixxx is still open. Quit it and try again."
 
 mkdir -p "$root/app" "$root/settings/skins" "$root/settings/controllers"
 
@@ -100,7 +100,9 @@ rm -rf "$root/settings/skins/DualScreen"
 cp -R "$from/skin/DualScreen" "$root/settings/skins/DualScreen"
 rm -f "$root/settings/controllers/DualScreen-"*
 cp "$from/controllers/"* "$root/settings/controllers/"
-cp "$from/install.sh" "$root/install.sh"
+cp "$from/install.sh" "$from/start.sh" "$root/"
+# Give the controller's sound output another try after an update.
+rm -f "$root/settings/no-controller-sound"
 
 # Adds a setting unless it is already there, so choices made in Mixxx stay.
 config="$root/settings/mixxx.cfg"
@@ -155,9 +157,8 @@ cat > "$launcher/Contents/Info.plist" <<'PLIST'
 PLIST
 cat > "$launcher/Contents/MacOS/start" <<'START'
 #!/bin/bash
-root="$HOME/Library/Application Support/DualScreenMixxx"
-# --developer is what lets Mixxx load a skin written in QML.
-exec open "$root/app/Mixxx.app" --args --developer --settings-path "$root/settings"
+# start.sh stays until Mixxx closes, so let it run on its own.
+nohup bash "$HOME/Library/Application Support/DualScreenMixxx/start.sh" >/dev/null 2>&1 &
 START
 chmod +x "$launcher/Contents/MacOS/start"
 

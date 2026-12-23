@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [skin/**, controllers/**, install.*, mixxx-version.txt, tests/**, tools/**, .github/workflows/install-test.yml]
+    paths: [skin/**, controllers/**, install.*, start.*, mixxx-version.txt, tests/**, tools/**, .github/workflows/install-test.yml]
 
 permissions:
   contents: read
@@ -33,6 +33,9 @@ jobs:
       - name: Start and check
         run: |
           root="$HOME/Library/Application Support/DualScreenMixxx"
+          # As if the last start had failed on a sound output, with that output saved.
+          echo '<SoundManagerConfig api="Core Audio"><SoundDevice name="Broken"><output type="Master"/></SoundDevice></SoundManagerConfig>' > "$root/settings/soundconfig.xml"
+          echo "Critical [Main] Error setting up sound devices: 1" > "$root/settings/mixxx.log"
           open "$HOME/Applications/Dual Screen Mixxx.app"
           sleep 30
           screencapture -x first.png || true
@@ -40,6 +43,9 @@ jobs:
           sleep 30
           screencapture -x second.png || true
           pgrep -fl "$root/app/"
+          pgrep -f "$root/start.sh" >/dev/null || { echo "::error::start.sh did not keep running"; exit 1; }
+          ! grep -q Broken "$root/settings/soundconfig.xml" || { echo "::error::the broken sound output is still set"; exit 1; }
+          echo "::notice title=Sound::$(tr -d '\n' < "$root/settings/soundconfig.xml")"
           cp "$root/settings/mixxx.log" .
           cat "$root/settings/mixxx.cfg"
           grep -E "DualScreen|qml" mixxx.log | head -40 || true
@@ -78,6 +84,8 @@ jobs:
               $image.Save("$PWD\$name")
           }
           $root = "$env:LOCALAPPDATA\DualScreenMixxx"
+          # As if the last start had failed on a sound output.
+          "Critical [Main] Error setting up sound devices: 1" | Set-Content "$root\settings\mixxx.log"
           Invoke-Item "$([Environment]::GetFolderPath('Desktop'))\Dual Screen Mixxx.lnk"
           Start-Sleep 30
           Save-Screen first.png
@@ -85,6 +93,7 @@ jobs:
           Start-Sleep 30
           Save-Screen second.png
           Get-Process mixxx | Format-Table Id, Path
+          Write-Output "::notice title=Sound::$(Get-Content -Raw "$root\settings\soundconfig.xml")"
           Copy-Item "$root\settings\mixxx.log" .
           Get-Content "$root\settings\mixxx.cfg"
           Select-String -Path mixxx.log -Pattern "DualScreen|qml" | Select-Object -First 40
