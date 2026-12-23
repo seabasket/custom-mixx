@@ -1,18 +1,19 @@
 #!/bin/bash
 # Starts Mixxx on a Mac. The installer copies this next to the app.
 #
-# With a skin like ours, Mixxx quits when it cannot open its sound output
-# instead of asking for another one, and would do so again on every start. So:
-#   - Without a working choice, use the controller's own sound output. Mixxx
-#     skips the entries for controllers that are not plugged in.
-#   - If the output does not open, start again without sound, so that another
-#     one can be chosen in Setup.
+# The DualScreen skin asks for a sound output when Mixxx has none. This script
+# gets it that far:
+#   - With a skin like ours, Mixxx quits when its sound output does not open,
+#     and would do so again on every start. So start it again without one.
+#   - Mixxx forgets an output that is not connected. So keep the last choice,
+#     for when it is back.
 root="$(cd "$(dirname "$0")" && pwd)"
 sound="$root/settings/soundconfig.xml"
+last_choice="$root/settings/soundconfig-last-choice.xml"
 log="$root/settings/mixxx.log"
-# Exists while the controller's sound output is known not to open.
-no_controller_sound="$root/settings/no-controller-sound"
 
+# Writes sound settings that use the main and headphone outputs of the given
+# devices. Mixxx skips devices that are not connected.
 write_sound() {
     {
         echo '<!DOCTYPE SoundManagerConfig>'
@@ -29,6 +30,10 @@ write_sound() {
 sound_failed() {
     grep -q "Error setting up sound devices" "$log" 2>/dev/null
 }
+forget_sound() {
+    rm -f "$last_choice"
+    write_sound
+}
 run() {
     # --developer is what lets Mixxx load a skin written in QML.
     open -W "$root/app/Mixxx.app" --args --developer --settings-path "$root/settings"
@@ -39,17 +44,19 @@ if pgrep -f "$root/app/Mixxx.app/Contents/MacOS/" >/dev/null; then
     exit
 fi
 
-if sound_failed || ! grep -q "<output" "$sound" 2>/dev/null; then
-    if [ -e "$no_controller_sound" ]; then
-        write_sound
-    else
-        write_sound DDJ-FLX4 DDJ-GRV6
-    fi
+if sound_failed; then
+    forget_sound
+elif [ ! -e "$sound" ]; then
+    # The first start: use the controller, if it is connected.
+    write_sound DDJ-FLX4 DDJ-GRV6
+    cp "$sound" "$last_choice"
+elif grep -q 'type="Master"' "$sound"; then
+    cp "$sound" "$last_choice"
+elif [ -e "$last_choice" ]; then
+    cp "$last_choice" "$sound"
 fi
 run
 if sound_failed; then
-    grep -q 'name="DDJ-' "$sound" && touch "$no_controller_sound"
-    write_sound
-    osascript -e 'display notification "Choose a sound output in Setup, then Sound and controller settings." with title "Mixxx started without sound"' >/dev/null 2>&1
+    forget_sound
     run
 fi

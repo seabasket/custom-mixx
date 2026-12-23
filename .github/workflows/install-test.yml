@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tests/grv6-mapping.test.js
+      - run: tests/start.test.sh
       - name: The GRV6 mapping file matches the script that writes it
         run: python3 tools/make_grv6_mapping.py && git diff --exit-code
 

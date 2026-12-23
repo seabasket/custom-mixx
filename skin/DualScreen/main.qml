@@ -120,6 +120,7 @@ ApplicationWindow {
     Connections {
         function onReadyChanged() {
             root.placeWindows();
+            soundPanelLoader.active = Mixxx.Core.ready && !soundPanelLoader.hasMainOutput();
         }
 
         target: Mixxx.Core
@@ -157,6 +158,24 @@ ApplicationWindow {
             layerKey: "dual_left_layer"
             otherBrowseKey: "dual_browse_right"
             updater: versionUpdater
+        }
+    }
+    Loader {
+        id: soundPanelLoader
+
+        function hasMainOutput() {
+            const manager = Mixxx.SoundManager;
+            const main = 0;
+            return Array.from(manager.availableOutputDevices(manager.getAPI())).some(output => Array.from(output.connections(manager)).some(connection => connection.type === main));
+        }
+
+        active: false
+        anchors.fill: parent
+
+        sourceComponent: SoundPanel {
+            unit: height / 600
+
+            onDone: soundPanelLoader.active = false
         }
     }
     Window {

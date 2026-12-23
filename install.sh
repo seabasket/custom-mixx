@@ -101,8 +101,6 @@ cp -R "$from/skin/DualScreen" "$root/settings/skins/DualScreen"
 rm -f "$root/settings/controllers/DualScreen-"*
 cp "$from/controllers/"* "$root/settings/controllers/"
 cp "$from/install.sh" "$from/start.sh" "$root/"
-# Give the controller's sound output another try after an update.
-rm -f "$root/settings/no-controller-sound"
 
 # Adds a setting unless it is already there, so choices made in Mixxx stay.
 config="$root/settings/mixxx.cfg"
