@@ -46,13 +46,15 @@ Files and folders of the stick are not shown, and neither is music on the comput
 
 ## Beat matching
 
-- The strip above each waveform shows the beats of the master deck. The first beat of every bar is red. The number
-  at its left end is the master: the deck that leads sync, or else the deck that has been playing longest.
-- The small waveform below shows the deck on the other screen. It moves on the same time scale as the main one.
+- The first beat of every bar is red.
+- The strip above each waveform shows the beats of the master deck. The number at its left end is the master: the
+  playing deck that leads sync, or else the deck that has been playing longest.
+- The small waveform below shows the deck that plays on the other screen. If both of its decks play, it shows the
+  master of the two. It moves on the same time scale as the main waveform.
 
 For tracks on a rekordbox stick, the red beats are the ones from rekordbox. For other tracks Mixxx does not know where
-a bar starts, so the first beat of the track counts as one. If that is wrong, click a beat in the strip to make it
-the first of its bar. This lasts until you close Mixxx.
+a bar starts, so the first beat of the track counts as one. If that is wrong, click a beat of the master in the
+strip to make it the first of its bar. This lasts until you close Mixxx.
 
 ## Not tried on a real controller yet
 

@@ -8,7 +8,7 @@ import QtQuick
 Rectangle {
     id: root
 
-    required property string group
+    required property var deck
     required property real unit
     // The zoom of the main waveform.
     required property real zoom
@@ -20,7 +20,7 @@ Rectangle {
         anchors.fill: parent
         backgroundColor: "transparent"
         frameRate: Mixxx.Config.waveformFrameRate
-        group: root.group
+        group: root.deck.group
         options: Mixxx.Config.waveformOptions
         zoom: root.zoom
 
@@ -44,8 +44,14 @@ Rectangle {
             playMarkerPosition: Mixxx.Config.waveformPlayMarkerPosition
         }
     }
+    BeatLines {
+        anchors.fill: parent
+        deck: root.deck
+        unit: root.unit
+        zoom: root.zoom
+    }
     DeckTag {
-        group: root.group
+        group: root.deck.group
         unit: root.unit
     }
 }

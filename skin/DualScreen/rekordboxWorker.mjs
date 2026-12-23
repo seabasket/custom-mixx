@@ -47,7 +47,7 @@ function readStick(root, done) {
 
 WorkerScript.onMessage = message => {
     const url = message.url;
-    const answer = beats => WorkerScript.sendMessage({ url: url, times: beats?.times ?? [], numbers: beats?.numbers ?? [] });
+    const answer = beats => WorkerScript.sendMessage({ group: message.group, url: url, times: beats?.times ?? [], numbers: beats?.numbers ?? [] });
     // rekordbox puts all tracks in the folder Contents.
     const split = url.indexOf("/Contents/");
     if (split < 0) {

@@ -7,25 +7,40 @@ Rectangle {
     id: root
 
     required property var groups
-    // The deck that the other screen shows
+    // The other screen's deck to beat match with
     required property string otherGroup
     required property string layerKey
     required property string browseKey
     required property string otherBrowseKey
-    required property var masterBeats
+    required property var beats
     required property UsbBrowser usbBrowser
     required property var updater
     property bool settingUp: false
 
     readonly property int deckLayer: !twoDecks && layerControl.value > 0 ? 1 : 0
-    readonly property string group: groups[deckLayer]
+    // The master of this screen's decks, or the visible one while both are stopped.
+    property string masterGroup: groups[0]
     readonly property bool twoDecks: twoDecksControl.value > 0
     readonly property bool browsing: browseControl.value > 0
     // Sizes are written for a 600 px high screen.
     readonly property real unit: height / 600
 
+    function chooseMaster() {
+        masterGroup = beats.masterOf(groups)?.group ?? groups[deckLayer];
+    }
+
     color: "#0b0b0d"
 
+    Component.onCompleted: chooseMaster()
+    onDeckLayerChanged: chooseMaster()
+
+    Connections {
+        function onDeckChanged() {
+            root.chooseMaster();
+        }
+
+        target: root.beats
+    }
     Mixxx.ControlProxy {
         id: layerControl
 
@@ -74,7 +89,7 @@ Rectangle {
             anchors.top: parent.top
             browsing: root.browsing || root.settingUp
             group: modelData
-            masterBeats: root.masterBeats
+            beats: root.beats
             otherGroup: root.otherGroup
             unit: root.unit
             visible: index === root.deckLayer
@@ -95,7 +110,7 @@ Rectangle {
 
         sourceComponent: UsbLibraryPanel {
             browser: root.usbBrowser
-            group: root.group
+            group: root.groups[root.deckLayer]
             unit: root.unit
         }
     }
