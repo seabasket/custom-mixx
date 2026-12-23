@@ -29,3 +29,42 @@ DualScreen.toggleLibrary = function() {
         DualScreen.openLibrary();
     }
 };
+
+// When each deck started playing, to tell which one is the master.
+DualScreen.playingSince = {};
+
+DualScreen.watchDecks = function() {
+    for (let deck = 1; deck <= engine.getValue("[App]", "num_decks"); deck++) {
+        const group = `[Channel${deck}]`;
+        DualScreen.playingSince[group] = 0;
+        engine.makeConnection(group, "play", (value) => {
+            DualScreen.playingSince[group] = value > 0 ? Date.now() : 0;
+        }).trigger();
+    }
+};
+
+// The same deck that the screens show as the master (Beats.qml): the playing
+// deck that leads sync, or else the one that has been playing longest.
+DualScreen.master = function() {
+    const since = DualScreen.playingSince;
+    const playing = Object.keys(since).filter((group) => since[group] > 0);
+    return playing.find((group) => engine.getValue(group, "sync_leader") > 0) ||
+        playing.sort((a, b) => since[a] - since[b])[0];
+};
+
+// BEAT SYNC: on until it is pressed again, as in rekordbox. Mixxx's own button
+// needs a long press to stay on. It also only holds decks together that all
+// have sync on, so this turns it on for the master too.
+DualScreen.toggleSync = function(group) {
+    if (engine.getValue(group, "sync_enabled") > 0) {
+        engine.setValue(group, "sync_enabled", 0);
+        return;
+    }
+    const master = DualScreen.master();
+    if (master) {
+        engine.setValue(master, "sync_leader", 1);
+    }
+    if (master !== group) {
+        engine.setValue(group, "sync_enabled", 1);
+    }
+};

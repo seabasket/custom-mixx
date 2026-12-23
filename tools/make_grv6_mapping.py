@@ -58,7 +58,6 @@ BUTTONS = [
     ("Slip", "slip_enabled", 0x40, "slip_enabled"),
     ("Quantize", "quantize", 0x35, "quantize"),
     ("Master tempo", "keylock", 0x1A, "keylock"),
-    ("Beat sync", "sync_enabled", 0x58, "sync_enabled"),
     ("Shift + beat sync: sync leader", "sync_leader", 0x5C, "sync_leader"),
     ("Key sync", "sync_key", 0x65, None),
 ]
@@ -71,6 +70,8 @@ for deck in range(1, 5):
         control(f"Deck {deck}: {name}", channel, key, notes, note)
         if lit_by:
             light(channel, lit_by, notes, note)
+    # The BEAT SYNC button itself is in the script.
+    light(channel, "sync_enabled", notes, 0x58)
     equalizer = f"[EqualizerRack1_{channel}_Effect1]"
     fine(f"Deck {deck}: Trim", channel, "pregain", knobs, 0x04)
     fine(f"Deck {deck}: High", equalizer, "parameter3", knobs, 0x07)

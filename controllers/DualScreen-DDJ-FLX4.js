@@ -42,6 +42,20 @@ PioneerDDJFLX4.padModeKeyPressed = function(_channel, control, value, status) {
     }
 };
 
+// In Mixxx's version a tap lines the beats up once and leaves sync off.
+PioneerDDJFLX4.syncPressed = function(_channel, _control, value, _status, group) {
+    if (value > 0) {
+        DualScreen.toggleSync(group);
+    }
+};
+
+// Holding BEAT SYNC makes the deck the master. Mixxx's version only turns sync on.
+PioneerDDJFLX4.syncLongPressed = function(_channel, _control, value, _status, group) {
+    if (value > 0) {
+        engine.setValue(group, "sync_leader", 1);
+    }
+};
+
 DualScreenFLX4.lightBeatjumpPads = function(on) {
     [0x97, 0x98, 0x99, 0x9A].forEach((status) => {
         for (let pad = 0; pad < 8; pad++) {
@@ -52,6 +66,7 @@ DualScreenFLX4.lightBeatjumpPads = function(on) {
 
 DualScreenFLX4.init = function() {
     engine.setValue("[Skin]", "dual_two_decks", 1);
+    DualScreen.watchDecks();
     // Turning the BROWSE knob opens the library. Scrolling itself is in the XML.
     midi.makeInputHandler(0xB6, 0x40, () => DualScreen.openLibrary());
     DualScreenFLX4.lightBeatjumpPads(true);

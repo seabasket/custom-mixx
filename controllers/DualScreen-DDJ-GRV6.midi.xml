@@ -133,14 +133,6 @@
                 <options><normal/></options>
             </control>
             <control>
-                <description>Deck 1: Beat sync</description>
-                <group>[Channel1]</group>
-                <key>sync_enabled</key>
-                <status>0x90</status>
-                <midino>0x58</midino>
-                <options><normal/></options>
-            </control>
-            <control>
                 <description>Deck 1: Shift + beat sync: sync leader</description>
                 <group>[Channel1]</group>
                 <key>sync_leader</key>
@@ -378,14 +370,6 @@
                 <key>keylock</key>
                 <status>0x91</status>
                 <midino>0x1A</midino>
-                <options><normal/></options>
-            </control>
-            <control>
-                <description>Deck 2: Beat sync</description>
-                <group>[Channel2]</group>
-                <key>sync_enabled</key>
-                <status>0x91</status>
-                <midino>0x58</midino>
                 <options><normal/></options>
             </control>
             <control>
@@ -629,14 +613,6 @@
                 <options><normal/></options>
             </control>
             <control>
-                <description>Deck 3: Beat sync</description>
-                <group>[Channel3]</group>
-                <key>sync_enabled</key>
-                <status>0x92</status>
-                <midino>0x58</midino>
-                <options><normal/></options>
-            </control>
-            <control>
                 <description>Deck 3: Shift + beat sync: sync leader</description>
                 <group>[Channel3]</group>
                 <key>sync_leader</key>
@@ -874,14 +850,6 @@
                 <key>keylock</key>
                 <status>0x93</status>
                 <midino>0x1A</midino>
-                <options><normal/></options>
-            </control>
-            <control>
-                <description>Deck 4: Beat sync</description>
-                <group>[Channel4]</group>
-                <key>sync_enabled</key>
-                <status>0x93</status>
-                <midino>0x58</midino>
                 <options><normal/></options>
             </control>
             <control>
@@ -1136,9 +1104,9 @@
             </output>
             <output>
                 <group>[Channel1]</group>
-                <key>sync_enabled</key>
+                <key>sync_leader</key>
                 <status>0x90</status>
-                <midino>0x58</midino>
+                <midino>0x5C</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
@@ -1146,9 +1114,9 @@
             </output>
             <output>
                 <group>[Channel1]</group>
-                <key>sync_leader</key>
+                <key>sync_enabled</key>
                 <status>0x90</status>
-                <midino>0x5C</midino>
+                <midino>0x58</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
@@ -1246,9 +1214,9 @@
             </output>
             <output>
                 <group>[Channel2]</group>
-                <key>sync_enabled</key>
+                <key>sync_leader</key>
                 <status>0x91</status>
-                <midino>0x58</midino>
+                <midino>0x5C</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
@@ -1256,9 +1224,9 @@
             </output>
             <output>
                 <group>[Channel2]</group>
-                <key>sync_leader</key>
+                <key>sync_enabled</key>
                 <status>0x91</status>
-                <midino>0x5C</midino>
+                <midino>0x58</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
@@ -1356,9 +1324,9 @@
             </output>
             <output>
                 <group>[Channel3]</group>
-                <key>sync_enabled</key>
+                <key>sync_leader</key>
                 <status>0x92</status>
-                <midino>0x58</midino>
+                <midino>0x5C</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
@@ -1366,9 +1334,9 @@
             </output>
             <output>
                 <group>[Channel3]</group>
-                <key>sync_leader</key>
+                <key>sync_enabled</key>
                 <status>0x92</status>
-                <midino>0x5C</midino>
+                <midino>0x58</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
@@ -1466,9 +1434,9 @@
             </output>
             <output>
                 <group>[Channel4]</group>
-                <key>sync_enabled</key>
+                <key>sync_leader</key>
                 <status>0x93</status>
-                <midino>0x58</midino>
+                <midino>0x5C</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
@@ -1476,9 +1444,9 @@
             </output>
             <output>
                 <group>[Channel4]</group>
-                <key>sync_leader</key>
+                <key>sync_enabled</key>
                 <status>0x93</status>
-                <midino>0x5C</midino>
+                <midino>0x58</midino>
                 <on>0x7F</on>
                 <off>0x00</off>
                 <minimum>0.5</minimum>
