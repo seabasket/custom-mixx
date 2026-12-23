@@ -57,6 +57,14 @@ For tracks on a rekordbox stick, the red beats are the ones from rekordbox. For 
 a bar starts, so the first beat of the track counts as one. If that is wrong, click a beat of the master in the
 strip to make it the first of its bar. This lasts until you close Mixxx.
 
+**BEAT SYNC** keeps a deck in time with the master until you press it again. The master's sync light goes on too, because
+Mixxx only holds decks together when both have sync on. To make another deck the master, hold BEAT SYNC on the FLX4, or
+press SHIFT + BEAT SYNC on the GRV6. While decks are synced, moving the tempo slider of one changes them all.
+
+Load tracks from **Rekordbox**, not from the stick's folders. A track loaded from a folder comes without rekordbox's
+beats, so sync has to wait until Mixxx has worked them out, and those can be off. Sync also needs **Quantize** to be on
+to line up the beats, and matches only the tempo without it.
+
 ## Not tried on a real controller yet
 
 If the platter moves the track too far or too little on the GRV6, change `jogStepsPerTurn` in
