@@ -1,10 +1,16 @@
-// Finds the bar numbers of a track on a rekordbox stick, without holding up
-// the screens. Reading local files needs QML_XHR_ALLOW_FILE_READ, which the
-// start scripts set.
-import { normalizePath, readAnalysisPaths, readBeatNumbers } from "RekordboxGrid.mjs";
+// Reads USB sticks without holding up the screens. Reading local files needs
+// QML_XHR_ALLOW_FILE_READ, which the start scripts set.
+//   { url, group }: the bar numbers and cues of a loaded track
+//   { kind: "probe", roots }: which of these folders hold a rekordbox or Serato library
+//   { kind: "library", root }: the tracks and playlists of a stick
+import { normalizePath, readAnalysisPaths, readBeatNumbers, readCues, readLibrary } from "RekordboxGrid.mjs";
+import { readSeratoLibrary } from "SeratoLibrary.mjs";
 
 // The analysis paths of each stick, so that its database is read only once.
 const sticks = {};
+// The second one is for sticks that were formatted on a Mac.
+const rekordboxDatabases = ["/PIONEER/rekordbox/export.pdb", "/.PIONEER/rekordbox/export.pdb"];
+const seratoDatabase = "/_Serato_/database V2";
 
 function readFile(url, done) {
     const request = new XMLHttpRequest();
@@ -21,54 +27,115 @@ function readFile(url, done) {
 function toUrl(root, path) {
     return root + path.split("/").map(encodeURIComponent).join("/");
 }
+// Calls done with the content and path of the first file that can be read.
+function readFirst(root, paths, done) {
+    const rest = paths.slice();
+    const tryNext = () => {
+        if (rest.length === 0) {
+            done(null, "");
+            return;
+        }
+        const path = rest.shift();
+        readFile(toUrl(root, path), buffer => buffer ? done(buffer, path) : tryNext());
+    };
+    tryNext();
+}
 function readStick(root, done) {
     if (sticks[root]) {
         done(sticks[root]);
         return;
     }
-    // The second one is for sticks that were formatted on a Mac.
-    const databases = ["/PIONEER/rekordbox/export.pdb", "/.PIONEER/rekordbox/export.pdb"];
-    const tryNext = () => {
-        if (databases.length === 0) {
-            done(null);
-            return;
-        }
-        readFile(root + databases.shift(), buffer => {
-            if (!buffer) {
-                tryNext();
-                return;
-            }
-            sticks[root] = readAnalysisPaths(buffer);
-            done(sticks[root]);
-        });
-    };
-    tryNext();
+    readFirst(root, rekordboxDatabases, buffer => {
+        sticks[root] = buffer ? readAnalysisPaths(buffer) : null;
+        done(sticks[root]);
+    });
+}
+function read(what, buffer, empty) {
+    try {
+        return buffer ? what(buffer) : empty;
+    } catch (error) {
+        console.warn("Could not read the USB stick:", error);
+        return empty;
+    }
 }
 
-WorkerScript.onMessage = message => {
+function readTrack(message) {
     const url = message.url;
-    const answer = beats => WorkerScript.sendMessage({ group: message.group, url: url, times: beats?.times ?? [], numbers: beats?.numbers ?? [] });
+    const answer = (beats, cues) => WorkerScript.sendMessage({
+        group: message.group,
+        url: url,
+        times: beats?.times ?? [],
+        numbers: beats?.numbers ?? [],
+        cues: cues ?? { hotCues: [], memoryCues: [], loops: [], found: false }
+    });
     // rekordbox puts all tracks in the folder Contents.
     const split = url.indexOf("/Contents/");
     if (split < 0) {
-        answer(null);
+        answer(null, null);
         return;
     }
     const root = url.slice(0, split);
     readStick(root, paths => {
         const analysis = paths?.[normalizePath(decodeURIComponent(url.slice(split)))];
         if (!analysis) {
-            answer(null);
+            answer(null, null);
             return;
         }
-        readFile(toUrl(root, analysis), buffer => {
-            let beats = null;
-            try {
-                beats = buffer && readBeatNumbers(buffer);
-            } catch (error) {
-                console.warn("Could not read the rekordbox beat grid:", error);
-            }
-            answer(beats);
+        readFile(toUrl(root, analysis), data => {
+            const beats = read(readBeatNumbers, data, null);
+            // The cues with colours and comments are in the .EXT file, if there is one.
+            readFile(toUrl(root, analysis.replace(/\.DAT$/i, ".EXT")), extended => {
+                const extendedCues = read(readCues, extended, null);
+                answer(beats, extendedCues?.found ? extendedCues : read(readCues, data, null));
+            });
         });
     });
+}
+
+function probe(message) {
+    const found = [];
+    const roots = message.roots.slice();
+    const next = () => {
+        if (roots.length === 0) {
+            WorkerScript.sendMessage({ kind: "probe", found: found });
+            return;
+        }
+        const root = roots.shift();
+        readFirst(root, rekordboxDatabases.concat([seratoDatabase]), (buffer, path) => {
+            if (buffer) {
+                found.push({ root: root, format: path === seratoDatabase ? "serato" : "rekordbox" });
+            } else {
+                // Read the database again when a stick comes back here.
+                delete sticks[root];
+            }
+            next();
+        });
+    };
+    next();
+}
+
+function readStickLibrary(message) {
+    const empty = { tracks: [], playlists: [], entries: {} };
+    readFirst(message.root, rekordboxDatabases.concat([seratoDatabase]), (buffer, path) => {
+        const serato = path === seratoDatabase;
+        WorkerScript.sendMessage({
+            kind: "library",
+            root: message.root,
+            format: buffer ? (serato ? "serato" : "rekordbox") : "",
+            library: read(serato ? readSeratoLibrary : readLibrary, buffer, empty)
+        });
+    });
+}
+
+WorkerScript.onMessage = message => {
+    switch (message.kind) {
+    case "probe":
+        probe(message);
+        break;
+    case "library":
+        readStickLibrary(message);
+        break;
+    default:
+        readTrack(message);
+    }
 };
