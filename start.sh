@@ -39,18 +39,16 @@ if pgrep -f "$root/app/Mixxx.app/Contents/MacOS/" >/dev/null; then
     exit
 fi
 
-controller_sound=0
 if sound_failed || ! grep -q "<output" "$sound" 2>/dev/null; then
     if [ -e "$no_controller_sound" ]; then
         write_sound
     else
         write_sound DDJ-FLX4 DDJ-GRV6
-        controller_sound=1
     fi
 fi
 run
 if sound_failed; then
-    [ "$controller_sound" = 1 ] && touch "$no_controller_sound"
+    grep -q 'name="DDJ-' "$sound" && touch "$no_controller_sound"
     write_sound
     osascript -e 'display notification "Choose a sound output in Setup, then Sound and controller settings." with title "Mixxx started without sound"' >/dev/null 2>&1
     run
