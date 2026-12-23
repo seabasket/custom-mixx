@@ -123,6 +123,10 @@ Item {
             font.pixelSize: 48 * root.unit
             text: root.loaded ? "-" + DeckColors.time(root.remaining) : ""
         }
+        MasterFrame {
+            unit: root.unit
+            visible: root.beats.master.group === root.group && root.loaded
+        }
     }
 
     // The master's beats

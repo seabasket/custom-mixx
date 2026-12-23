@@ -136,6 +136,7 @@ Rectangle {
         browsing: root.browsing
         group: root.groups[1 - root.deckLayer]
         height: 60 * root.unit
+        isMaster: root.beats.master.group === group && root.beats.master.loaded
         settingUp: root.settingUp
         showDeck: !root.twoDecks
         unit: root.unit
