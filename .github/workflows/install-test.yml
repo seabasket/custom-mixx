@@ -4,6 +4,8 @@ name: Install test
 # that the screens load. Screenshots are kept with each run.
 on:
   workflow_dispatch:
+  # After a new build of Mixxx, before it reaches main
+  workflow_call:
   push:
     branches: [main]
     paths: [skin/**, controllers/**, install.*, start.*, mixxx-version.txt, tests/**, tools/**, .github/workflows/install-test.yml]

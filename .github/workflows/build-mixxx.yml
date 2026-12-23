@@ -172,3 +172,8 @@ jobs:
               --title "Mixxx $VERSION" \
               --notes "Mixxx for Dual Screen Mixxx. The installers download this by themselves. It is [Mixxx](https://github.com/mixxxdj/mixxx) at commit ${{ needs.version.outputs.commit }} with the patches in the folder [mixxx](https://github.com/$GH_REPO/tree/$GITHUB_SHA/mixxx) of this repository. Licensed under the GPL, version 2 or later." \
               ./*
+
+  # Whether the installers work with what was just released
+  install:
+    needs: release
+    uses: ./.github/workflows/install-test.yml
