@@ -95,10 +95,16 @@ try {
     if (Test-Path $versionFile) { $installed = (Get-Content -Raw $versionFile).Trim() }
     if ($installed -ne $wanted) {
         Write-Host "Downloading Mixxx $wanted. This happens once and can take a few minutes..."
-        # Mixxx with our patches, built by .github/workflows/build-mixxx.yml.
-        $url = "https://github.com/$repository/releases/download/mixxx-$wanted/mixxx-$wanted-win64.msi"
+        $snapshots = "https://downloads.mixxx.org/snapshots/main"
+        $url = "$snapshots/mixxx-$wanted-win64.msi"
         $msi = Join-Path $work "mixxx.msi"
-        Invoke-WebRequest -UseBasicParsing $url -OutFile $msi
+        try {
+            Invoke-WebRequest -UseBasicParsing $url -OutFile $msi
+        } catch {
+            # Mixxx removes old builds. Take its newest one instead.
+            $url = (Invoke-RestMethod -UseBasicParsing "$snapshots/manifest.json")."windows-win64".file_url
+            Invoke-WebRequest -UseBasicParsing $url -OutFile $msi
+        }
         $sum = Join-Path $work "mixxx.sha256"
         Invoke-WebRequest -UseBasicParsing "$url.sha256sum" -OutFile $sum
         $expected = ((Get-Content -Raw $sum).Trim() -split "\s+")[0]

@@ -4,8 +4,6 @@ name: Install test
 # that the screens load. Screenshots are kept with each run.
 on:
   workflow_dispatch:
-  # After a new build of Mixxx, before it reaches main
-  workflow_call:
   push:
     branches: [main]
     paths: [skin/**, controllers/**, install.*, start.*, mixxx-version.txt, tests/**, tools/**, .github/workflows/install-test.yml]
@@ -21,6 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: node tests/grv6-mapping.test.js
       - run: node tests/bars.test.mjs
+      - run: node tests/stick.test.mjs
       - run: tests/start.test.sh
       - name: The GRV6 mapping file matches the script that writes it
         run: python3 tools/make_grv6_mapping.py && git diff --exit-code
@@ -36,11 +35,6 @@ jobs:
         run: ./install.sh --from "$PWD"
       - name: Install again, as an update
         run: ./install.sh --from "$PWD"
-      - name: Plug in an imitation of a USB stick
-        run: |
-          hdiutil create -size 40m -fs "MS-DOS FAT32" -volname TESTSTICK stick.dmg
-          hdiutil attach stick.dmg
-          node tests/make-stick.mjs /Volumes/TESTSTICK
       - name: Start and check
         run: |
           root="$HOME/Library/Application Support/DualScreenMixxx"
@@ -65,7 +59,7 @@ jobs:
           grep -E "qml:|\.qml|Critical|critical" mixxx.log | head -6 | sed 's/^/::notice title=Log::/' || true
           grep -q "Failed to load QML" mixxx.log && exit 1
           grep -q "Failed to find configured skin" mixxx.log && exit 1
-          python3 tests/check-libraries.py "$root/settings/mixxxdb.sqlite"
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,12 +79,6 @@ jobs:
       - name: Install again, as an update
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -From "$PWD"
-      - name: Plug in an imitation of a USB stick
-        shell: powershell
-        run: |
-          mkdir stick
-          subst X: "$PWD\stick"
-          node tests/make-stick.mjs X:/
       - name: Start and check
         shell: powershell
         run: |
@@ -118,8 +106,6 @@ jobs:
           Write-Output "::notice title=Screens::$(@(Select-String -Path mixxx.log -Pattern 'qml.*(Error|Warning|undefined|not defined)').Count) screen errors, $(@(Get-Process mixxx -ErrorAction SilentlyContinue).Count) running, skin: $((Select-String -Path "$root\settings\mixxx.cfg" -Pattern ResizableSkin).Line)"
           Select-String -Path mixxx.log -Pattern "qml:|\.qml|critical" | Select-Object -First 6 | ForEach-Object { Write-Output "::notice title=Log::$($_.Line)" }
           if (Select-String -Path mixxx.log -Pattern "Failed to load QML|Failed to find configured skin") { exit 1 }
-          python tests/check-libraries.py "$root\settings\mixxxdb.sqlite"
-          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:

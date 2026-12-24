@@ -48,10 +48,10 @@ Item {
             // Several decks can change at once, for example when the lead moves.
             onDeckChanged: Qt.callLater(root.deckChanged)
             onTrackUrlChanged: {
-                rekordbox = { times: [], numbers: [] };
+                rekordbox = { times: [], numbers: [], url: "", shift: 0, key: "" };
                 Qt.callLater(readBeats);
                 if (trackUrl) {
-                    worker.sendMessage({ group: group, url: trackUrl });
+                    worker.sendMessage({ group: group, url: trackUrl, mac: Qt.platform.os === "osx" || Qt.platform.os === "macos" });
                 }
             }
         }

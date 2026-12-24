@@ -25,24 +25,50 @@ After that, open "Dual Screen Mixxx" from Spotlight or the Start menu.
 2. Mixxx asks for your music folder. Any folder will do if you only play from USB sticks.
 3. Mixxx asks for a sound output. Choose your controller: it gets the main sound and the headphones. On a Mac,
    a connected FLX4 or GRV6 is chosen for you.
-4. Plug in a USB stick with a rekordbox or Serato library and press **Browse**.
+4. Plug in your USB sticks. **Browse** opens the stick of that side's player. See below.
 
 Mixxx uses the same output next time, and asks again if it is not connected. To change it, press **Setup**,
 then **Sound and controller settings**.
 
 With two displays, **Setup**, then **Fill both screens** puts one side on each.
 
-## Playing from a USB stick
+## USB sticks, the knob and the 1 or 2 switch
 
-**Browse** shows the playlists on every stick that is plugged in, and the songs in them with BPM, key, genre and time.
-Files and folders of the stick are not shown, and neither is music on the computer.
+Each screen has a column on its right with a **1 or 2** switch, a knob and **Back**. They stand in for the browse knob,
+BACK and USB select of a CDJ until the unit has real ones.
 
-- Turn the BROWSE knob to move and press it to open a folder or a playlist. LOAD puts the song on that deck. On the
-  GRV6, BACK leads back to the playlists. On the FLX4, press the knob again.
-- With a mouse or a touch screen, double-click a song to load it. Press the name of a column to sort by it.
-- A song does not load on a deck that is playing.
-- Export the stick from rekordbox with the normal Device Library. The newer Device Library Plus alone cannot be read.
-- After you change a stick on the same computer, unplug it and plug it in again.
+- **Sticks**: the first stick found belongs to player 1 and the next to player 2. A computer cannot tell which USB port a
+  stick is in, so with both plugged in at the start, they go in the order of their names. A stick keeps its player until
+  it is taken out. rekordbox and Serato sticks are found. The name of the stick shows under the switch.
+- **The switch** picks whose stick this screen browses. The left screen starts on 1 and the right one on 2. Flipping it
+  opens that stick at once, so two DJs can play back to back from their own sticks, and either can load from the other's.
+- **The knob**: drag around it to turn it, and click it to push it. Turning moves through the list, pushing opens a
+  playlist or folder or loads the track into the deck on this screen. **Back** goes up. A mouse wheel turns it too, and
+  touching a row works as well: the first touch picks it, the second opens or loads it.
+- **Browse** opens this screen's stick. At its top are **All tracks** and the stick's playlists, read straight from the
+  stick. Above that are both sticks and **Mixxx library**, Mixxx's own tracks, playlists, crates and its Rekordbox view.
+- A deck that is playing does not load a track, so a slip on the knob cannot stop the music.
+
+- **Folders** at the top of a stick shows its folders and files, also music that rekordbox never analyzed.
+
+## rekordbox's analysis
+
+A track from a rekordbox stick plays with rekordbox's beat grid, tempo, key, hot cues and memory cues, however it was
+loaded. Mixxx analyses every new track itself and a skin cannot set a grid, so the screens adjust Mixxx's grid with its
+own controls until it matches rekordbox's, within 2.5 milliseconds. That takes a moment after loading, while Mixxx
+finishes its analysis. MP3s are moved by the same few milliseconds as Mixxx's own rekordbox import moves them.
+
+When a track has no rekordbox analysis, such as a file rekordbox never saw, it keeps Mixxx's analysis, and a small
+orange warning under its title says **RB analysis not found, Mixxx analyzed**. rekordbox grids whose tempo changes
+within the track cannot be copied that way, and say **RB grid changes tempo, Mixxx analyzed**. The waveforms are always
+Mixxx's.
+
+## Memory cues and loops
+
+rekordbox's memory cues show as red triangles on the waveform and the whole-track view, and its memory loops as orange
+bands. With the deck stopped, touch one in the whole-track view to call it, as CALL does on a CDJ: the track goes there
+and it becomes the cue point, and a loop starts looping. Mixxx itself puts memory cues on free pads, so they are
+taken off the pads again. The pads only have rekordbox's hot cues, as on a CDJ.
 
 ## Beat matching
 
@@ -61,9 +87,7 @@ strip to make it the first of its bar. This lasts until you close Mixxx.
 Mixxx only holds decks together when both have sync on. To make another deck the master, hold BEAT SYNC on the FLX4, or
 press SHIFT + BEAT SYNC on the GRV6. While decks are synced, moving the tempo slider of one changes them all.
 
-Load tracks from **Rekordbox**, not from the stick's folders. A track loaded from a folder comes without rekordbox's
-beats, so sync has to wait until Mixxx has worked them out, and those can be off. Sync also needs **Quantize** to be on
-to line up the beats, and matches only the tempo without it.
+Sync needs **Quantize** to be on to line up the beats, and matches only the tempo without it.
 
 ## Not tried on a real controller yet
 
@@ -82,15 +106,17 @@ settings stay. Running the install command again does the same.
   AlphaTheta's MIDI list and learned from Jörg Beyer's [mapping](https://github.com/mixxxdj/mixxx/pull/15801).
   Its XML file is written by `tools/make_grv6_mapping.py`.
 - `tests`: `node tests/grv6-mapping.test.js` checks the GRV6 mapping without a controller.
-  `node tests/bars.test.mjs` checks how the first beat of each bar is found.
+  `node tests/bars.test.mjs` checks how the first beat of each bar is found. `node tests/stick.test.mjs` checks reading
+  the tracks, playlists and cues of rekordbox and Serato sticks.
+- `RekordboxGrid.mjs` and `SeratoLibrary.mjs` read the sticks, in `rekordboxWorker.mjs` so the screens do not wait.
+  `Sticks.qml` finds them, `PlayerBrowser.qml` and `BrowseColumn.qml` browse them, `RekordboxBeats.qml` (with
+  `GridMatch.js` and `Mp3Delay.mjs`) gives tracks rekordbox's grid and key, and `RekordboxCues.qml` handles memory cues
+  and the pads.
 - `start.sh` and `start.ps1`: start Mixxx, remember the sound output, and start again without one if it does
   not open. `SoundPanel.qml` then asks for another.
-- `mixxx`: our changes to Mixxx, which give the skin the rekordbox and Serato libraries.
-- `mixxx-version.txt`: the Mixxx commit, and a number for our changes to it. GitHub builds that version when this file
-  or a patch changes, and keeps it under Releases, where the installers fetch it. On a Mac, the installer signs the
-  copy again without Apple's sandbox so it can read this app's folder.
+- `mixxx-version.txt`: the Mixxx build that the installers fetch from mixxx.org. Mixxx itself is not changed,
+  except that on a Mac the private copy is signed again without Apple's sandbox so it can read this app's folder.
 
-To release a change, raise the version in `skin/DualScreen/Version.js` and push to `main`. After a change
-to a patch, also raise the number at the end of `mixxx-version.txt`, and wait for its release before you push to `main`.
+To release a change, raise the version in `skin/DualScreen/Version.js` and push to `main`.
 
 Mixxx is licensed under the GPL, version 2 or later, and so is this.

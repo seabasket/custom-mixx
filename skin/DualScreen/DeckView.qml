@@ -23,6 +23,19 @@ Item {
 
     signal trackLoaded
 
+    // rekordbox's grid and key, or Mixxx's where there is none
+    RekordboxBeats {
+        id: rekordboxBeats
+
+        deck: root.beats.deck(root.group)
+    }
+    // rekordbox's memory cues and loops, and the pads kept to its hot cues
+    RekordboxCues {
+        id: rekordboxCues
+
+        deck: root.beats.deck(root.group)
+    }
+
     Mixxx.ControlProxy { id: playControl; group: root.group; key: "play_indicator" }
     Mixxx.ControlProxy { id: durationControl; group: root.group; key: "duration" }
     Mixxx.ControlProxy { id: positionControl; group: root.group; key: "playposition" }
@@ -101,9 +114,35 @@ Item {
 
             Label {
                 font.bold: true
-                font.pixelSize: 26 * root.unit
+                font.pixelSize: (rekordboxBeats.usesMixxxAnalysis ? 24 : 26) * root.unit
                 text: root.loaded ? (root.track?.title ?? "") : "No track loaded"
                 width: parent.width
+            }
+            // The track has no rekordbox analysis, so its beats are Mixxx's.
+            Row {
+                spacing: 6 * root.unit
+                visible: rekordboxBeats.usesMixxxAnalysis
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: "#ffb020"
+                    height: 15 * root.unit
+                    radius: height / 2
+                    width: height
+
+                    Label {
+                        anchors.centerIn: parent
+                        color: "#0b0b0d"
+                        font.bold: true
+                        font.pixelSize: 12 * root.unit
+                        text: "!"
+                    }
+                }
+                Label {
+                    color: "#ffb020"
+                    font.pixelSize: 14 * root.unit
+                    text: rekordboxBeats.warning
+                }
             }
             Label {
                 color: "#b4b4ba"
@@ -165,6 +204,14 @@ Item {
         BeatLines {
             anchors.fill: parent
             deck: root.beats.deck(root.group)
+            unit: root.unit
+            visible: !root.browsing
+            zoom: waveform.zoom
+        }
+        MemoryMarks {
+            anchors.fill: parent
+            deck: root.beats.deck(root.group)
+            memory: rekordboxCues
             unit: root.unit
             visible: !root.browsing
             zoom: waveform.zoom
@@ -266,12 +313,64 @@ Item {
             width: 3 * root.unit
             x: positionControl.value * parent.width - width / 2
         }
+        // rekordbox's memory loops and memory cues
+        Repeater {
+            model: rekordboxCues.loops
+
+            Rectangle {
+                required property var modelData
+
+                color: "#ff9a1f"
+                height: 7 * root.unit
+                visible: durationControl.value > 0
+                width: Math.max(3 * root.unit, overviewArea.width * (modelData.end - modelData.time) / durationControl.value)
+                x: overviewArea.width * modelData.time / durationControl.value
+            }
+        }
+        Repeater {
+            model: rekordboxCues.memoryCues
+
+            Item {
+                required property var modelData
+
+                height: overviewArea.height
+                visible: durationControl.value > 0
+                x: overviewArea.width * modelData.time / durationControl.value
+
+                Rectangle {
+                    color: "#ff2d2d"
+                    height: parent.height
+                    opacity: 0.6
+                    width: Math.max(1, Math.round(root.unit))
+                }
+                MemoryTriangle {
+                    anchors.horizontalCenter: parent.left
+                    size: 16 * root.unit
+                }
+            }
+        }
         MouseArea {
             anchors.fill: parent
 
             onClicked: mouse => {
                 // Never jump a playing deck on a stray touch.
-                if (root.loaded && !root.playing) {
+                if (!root.loaded || root.playing) {
+                    return;
+                }
+                // A touch on a memory cue or loop calls it, as CALL does on a CDJ.
+                const xOf = time => width * time / Math.max(1, durationControl.value);
+                const reach = 18 * root.unit;
+                const nearest = (cues, place) => cues.reduce((best, cue) => {
+                    const distance = Math.abs(xOf(place(cue)) - mouse.x);
+                    return distance < reach && (!best || distance < best.distance) ? { cue: cue, distance: distance } : best;
+                }, null);
+                const cue = nearest(rekordboxCues.memoryCues, cue => cue.time);
+                const loop = nearest(rekordboxCues.loops, cue => cue.time);
+                if (cue && (!loop || cue.distance <= loop.distance)) {
+                    rekordboxCues.callMemoryCue(cue.cue);
+                } else if (loop) {
+                    rekordboxCues.callLoop(loop.cue);
+                } else {
                     positionControl.value = mouse.x / width;
                 }
             }

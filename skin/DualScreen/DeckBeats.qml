@@ -22,8 +22,16 @@ QtObject {
     property var beats: []
     property var numbers: []
 
-    // The beat numbers from a rekordbox stick, if the track is on one.
-    property var rekordbox: ({ times: [], numbers: [] })
+    // The beat numbers and cues from a rekordbox stick, if the track is on one.
+    // url says which track they are for.
+    property var rekordbox: ({ times: [], numbers: [], url: "", shift: 0, key: "" })
+    readonly property bool hasRekordbox: rekordbox.url === trackUrl && trackUrl !== ""
+    readonly property var cues: hasRekordbox && rekordbox.cues ? rekordbox.cues : ({ hotCues: [], memoryCues: [], loops: [], found: false })
+    // Whether rekordbox analyzed the track: its beats are on the stick.
+    readonly property bool hasRekordboxGrid: hasRekordbox && rekordbox.times.length > 1
+    // How much later the beats and cues of the stick are in Mixxx, in seconds,
+    // as Mixxx's own rekordbox import moves them.
+    readonly property real cueOffset: hasRekordbox ? (rekordbox.shift ?? 0) : 0
     // How far a touch moved the first beat of the bar, for each track.
     property var shifts: ({})
 

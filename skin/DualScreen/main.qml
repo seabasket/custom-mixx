@@ -147,24 +147,20 @@ ApplicationWindow {
         Loader {
             id: loader
 
-            active: (beatsLoader.item?.ready ?? false) && usbBrowserLoader.item !== null
+            active: beatsLoader.item?.ready ?? false
             anchors.fill: parent
         }
     }
 
+    Sticks {
+        id: usbSticks
+    }
     Loader {
         id: beatsLoader
 
         active: root.decksReady
 
         sourceComponent: Beats {}
-    }
-    Loader {
-        id: usbBrowserLoader
-
-        active: root.decksReady
-
-        sourceComponent: UsbBrowser {}
     }
     ScreenLoader {
         id: leftScreen
@@ -176,8 +172,8 @@ ApplicationWindow {
             beats: beatsLoader.item
             otherBrowseKey: "dual_browse_right"
             otherGroup: rightScreen.item?.masterGroup ?? "[Channel2]"
+            sticks: usbSticks
             updater: versionUpdater
-            usbBrowser: usbBrowserLoader.item
         }
     }
     Loader {
@@ -221,8 +217,8 @@ ApplicationWindow {
                 beats: beatsLoader.item
                 otherBrowseKey: "dual_browse_left"
                 otherGroup: leftScreen.item?.masterGroup ?? "[Channel1]"
+                sticks: usbSticks
                 updater: versionUpdater
-                usbBrowser: usbBrowserLoader.item
             }
         }
     }
