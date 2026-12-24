@@ -3,7 +3,7 @@
 // hot cues itself, but not the bar numbers, and it puts memory cues on pads.
 // File formats: https://djl-analysis.deepsymmetry.org/rekordbox-export-analysis/
 
-const tables = { tracks: 0, artists: 2, keys: 5, playlistTree: 7, playlistEntries: 8 };
+const tables = { tracks: 0, genres: 1, artists: 2, keys: 5, playlistTree: 7, playlistEntries: 8 };
 // Texts of a track row
 const analyzePathString = 14;
 const titleString = 17;
@@ -106,7 +106,7 @@ export function readTrackFiles(buffer) {
 }
 
 // The tracks and playlists on the stick, for the browser.
-//   tracks: { id, title, artist, bpm, key, path, seconds }, sorted by title
+//   tracks: { id, title, artist, genre, bpm, key, path, seconds }, sorted by title
 //   playlists: { id, parent, name, folder, order }; parent 0 is the top
 //   entries: the track ids of each playlist, in order
 export function readLibrary(buffer) {
@@ -118,12 +118,13 @@ export function readLibrary(buffer) {
                 const far = view.getUint16(row, true) === 0x64;
                 byId[view.getUint32(row + 4, true)] = readText(view, row + (far ? view.getUint16(row + 0x0a, true) : view.getUint8(row + 9)));
             } else {
-                byId[view.getUint32(row, true)] = readText(view, row + 8);
+                byId[view.getUint32(row, true)] = readText(view, row + (type === tables.genres ? 4 : 8));
             }
         });
         return byId;
     };
     const artists = names(tables.artists);
+    const genres = names(tables.genres);
     const keys = names(tables.keys);
     const tracks = [];
     forEachRow(view, tables.tracks, row => {
@@ -132,6 +133,7 @@ export function readLibrary(buffer) {
             id: view.getUint32(row + 0x48, true),
             title: trackText(view, row, titleString) || path.slice(path.lastIndexOf("/") + 1),
             artist: artists[view.getUint32(row + 0x44, true)] ?? "",
+            genre: genres[view.getUint32(row + 0x3c, true)] ?? "",
             bpm: view.getUint32(row + 0x38, true) / 100,
             key: keys[view.getUint32(row + 0x20, true)] ?? "",
             path: path,

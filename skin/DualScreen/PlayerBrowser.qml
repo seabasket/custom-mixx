@@ -1,6 +1,7 @@
 import Mixxx 1.0 as Mixxx
 import QtQuick
 import "DeckColors.js" as DeckColors
+import "TrackOrder.mjs" as TrackOrder
 
 // Browses a player's USB stick the way a CDJ does: its playlists and all its
 // tracks, read straight from the stick. The knob turns through a list and
@@ -14,7 +15,8 @@ Rectangle {
     // The deck that a track loads into
     required property string group
     // The levels gone through, the last one shown. Each has a kind, a title,
-    // its rows, the stick root and what else it needs to be read again.
+    // its rows, the stick root and what else it needs to be read again, and the
+    // order { role, descending } its songs were put in, if any.
     property var levels: []
     readonly property var level: levels.length > 0 ? levels[levels.length - 1] : null
     property int currentIndex: 0
@@ -37,6 +39,7 @@ Rectangle {
             kind: "track",
             label: track.title,
             detail: track.artist,
+            genre: track.genre,
             bpm: track.bpm,
             key: track.key,
             seconds: track.seconds,
@@ -77,13 +80,12 @@ Rectangle {
             }
             return [{ kind: "all", label: "All tracks", detail: library.tracks.length + " tracks" }].concat(folderRows(library, 0), [filesRow(item.root)]);
         case "folder":
-            return library ? folderRows(library, item.id) : [];
-        case "playlist": {
-            const tracks = byId(item.root);
-            return (library?.entries[item.id] ?? []).map(id => tracks[id]).filter(track => track).map(track => trackRow(track, item.root));
-        }
+            // A Serato crate can have both crates and tracks in it.
+            return library ? folderRows(library, item.id).concat(playlistRows(library, item)) : [];
+        case "playlist":
+            return library ? playlistRows(library, item) : [];
         case "all":
-            return library ? library.tracks.map(track => trackRow(track, item.root)) : [];
+            return library ? trackRows(library.tracks, item) : [];
         case "files": {
             // The stick's own folders and files, also those rekordbox never saw
             const lister = fileLister.item;
@@ -104,6 +106,21 @@ Rectangle {
         }
         }
         return [];
+    }
+    function playlistRows(library, item) {
+        const tracks = byId(item.root);
+        return trackRows((library.entries[item.id] ?? []).map(id => tracks[id]).filter(track => track), item);
+    }
+    function trackRows(tracks, item) {
+        const ordered = item.order ? TrackOrder.sortTracks(tracks, item.order.role, item.order.descending) : tracks;
+        return ordered.map(track => trackRow(track, item.root));
+    }
+    function sortBy(role) {
+        const updated = Object.assign({}, level, { order: TrackOrder.nextOrder(level.order, role) });
+        updated.rows = rowsOf(updated);
+        levels = levels.slice(0, -1).concat([updated]);
+        currentIndex = 0;
+        list.positionViewAtBeginning();
     }
     function filesRow(stickRoot) {
         return { kind: "files", label: "Folders", detail: "Every file on the stick, also ones rekordbox has not analyzed", url: stickRoot };
@@ -350,13 +367,54 @@ Rectangle {
         }
     }
 
+    // Touching a detail puts the songs in its order.
+    Row {
+        id: orderBar
+
+        readonly property bool shown: !root.inMixxx && (root.level?.rows.some(row => row.kind === "track") ?? false)
+
+        anchors.left: parent.left
+        anchors.margins: 6 * root.unit
+        anchors.right: parent.right
+        anchors.top: pathBar.bottom
+        height: shown ? 40 * root.unit : 0
+        spacing: 6 * root.unit
+        visible: shown
+
+        Repeater {
+            id: orders
+
+            model: [
+                { role: "title", label: "Title" },
+                { role: "artist", label: "Artist" },
+                { role: "genre", label: "Genre" },
+                { role: "bpm", label: "BPM" },
+                { role: "key", label: "Key" },
+                { role: "seconds", label: "Time" }
+            ]
+
+            PanelButton {
+                required property var modelData
+                readonly property var order: root.level?.order ?? null
+
+                height: orderBar.height
+                highlighted: order?.role === modelData.role
+                text: modelData.label + (highlighted ? (order.descending ? " \u25bc" : " \u25b2") : "")
+                unit: root.unit
+                width: (orderBar.width - (orders.count - 1) * orderBar.spacing) / orders.count
+
+                onClicked: root.sortBy(modelData.role)
+            }
+        }
+    }
     ListView {
         id: list
 
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: pathBar.bottom
+        anchors.top: orderBar.shown ? orderBar.bottom : pathBar.bottom
+        anchors.topMargin: orderBar.shown ? 6 * root.unit : 0
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         currentIndex: root.currentIndex
@@ -403,16 +461,33 @@ Rectangle {
                     width: parent.width
                 }
             }
-            Label {
+            Column {
                 id: numbers
 
                 anchors.right: parent.right
                 anchors.rightMargin: 16 * root.unit
                 anchors.verticalCenter: parent.verticalCenter
-                color: "#d0d0d6"
-                font.pixelSize: 18 * root.unit
-                horizontalAlignment: Text.AlignRight
-                text: row.isTrack ? [row.modelData.bpm > 0 ? row.modelData.bpm.toFixed(1) : "", row.modelData.key ?? "", row.modelData.seconds > 0 ? DeckColors.time(row.modelData.seconds) : ""].filter(part => part).join("    ") : "\u203a"
+                width: Math.max(facts.implicitWidth, Math.min(genre.implicitWidth, 200 * root.unit))
+
+                Label {
+                    id: facts
+
+                    color: "#d0d0d6"
+                    font.pixelSize: 18 * root.unit
+                    horizontalAlignment: Text.AlignRight
+                    text: row.isTrack ? [row.modelData.bpm > 0 ? row.modelData.bpm.toFixed(1) : "", row.modelData.key ?? "", row.modelData.seconds > 0 ? DeckColors.time(row.modelData.seconds) : ""].filter(part => part).join("    ") : "\u203a"
+                    width: parent.width
+                }
+                Label {
+                    id: genre
+
+                    color: "#9a9aa2"
+                    font.pixelSize: 15 * root.unit
+                    horizontalAlignment: Text.AlignRight
+                    text: row.modelData.genre ?? ""
+                    visible: text !== ""
+                    width: parent.width
+                }
             }
             MouseArea {
                 anchors.fill: parent

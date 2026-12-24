@@ -49,6 +49,9 @@ BACK and USB select of a CDJ until the unit has real ones.
   stick. Above that are both sticks and **Mixxx library**, Mixxx's own tracks, playlists, crates and its Rekordbox view.
 - A deck that is playing does not load a track, so a slip on the knob cannot stop the music.
 
+- **Order**: above the songs, touch Title, Artist, Genre, BPM, Key or Time to put them in that order. Touch it again to
+  turn the order around, and once more to go back to the playlist's own order.
+- **Serato crates** show like playlists. A crate with other crates in it lists those first, then its own songs.
 - **Folders** at the top of a stick shows its folders and files, also music that rekordbox never analyzed.
 
 ## rekordbox's analysis
@@ -109,7 +112,7 @@ settings stay. Running the install command again does the same.
   `node tests/bars.test.mjs` checks how the first beat of each bar is found. `node tests/stick.test.mjs` checks reading
   the tracks, playlists and cues of rekordbox and Serato sticks.
 - `RekordboxGrid.mjs` and `SeratoLibrary.mjs` read the sticks, in `rekordboxWorker.mjs` so the screens do not wait.
-  `Sticks.qml` finds them, `PlayerBrowser.qml` and `BrowseColumn.qml` browse them, `RekordboxBeats.qml` (with
+  `Sticks.qml` finds them (with `CrateList.qml` for the Serato crates), `TrackOrder.mjs` puts songs in order, `PlayerBrowser.qml` and `BrowseColumn.qml` browse them, `RekordboxBeats.qml` (with
   `GridMatch.js` and `Mp3Delay.mjs`) gives tracks rekordbox's grid and key, and `RekordboxCues.qml` handles memory cues
   and the pads.
 - `start.sh` and `start.ps1`: start Mixxx, remember the sound output, and start again without one if it does

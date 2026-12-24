@@ -41,7 +41,8 @@ Item {
     }
     function readLibrary(stickRoot) {
         if (stickRoot) {
-            worker.sendMessage({ kind: "library", root: stickRoot });
+            const crates = crateLists.itemAt(roots.indexOf(stickRoot))?.names ?? [];
+            worker.sendMessage({ kind: "library", root: stickRoot, crates: crates });
         }
     }
     function look() {
@@ -70,6 +71,36 @@ Item {
             }
         }
     }
+    // The names of the Serato crates on each player's stick
+    Repeater {
+        id: crateLists
+
+        model: 2
+
+        Loader {
+            id: crateList
+
+            required property int index
+            readonly property string stickRoot: root.roots[index]
+            readonly property var names: item?.names ?? []
+
+            // Their list can come after the stick was opened.
+            onNamesChanged: {
+                if (names.length > 0 && stickRoot && root.libraries[stickRoot]) {
+                    root.readLibrary(stickRoot);
+                }
+            }
+            onStickRootChanged: load()
+
+            function load() {
+                if (stickRoot && root.formats[stickRoot] === "serato") {
+                    setSource("CrateList.qml", { folder: stickRoot + "/_Serato_/Subcrates" });
+                } else {
+                    source = "";
+                }
+            }
+        }
+    }
     Timer {
         interval: 4000
         repeat: true
@@ -85,6 +116,11 @@ Item {
 
         onMessage: message => {
             if (message.kind === "probe") {
+                const formats = {};
+                message.found.forEach(stick => {
+                    formats[stick.root] = stick.format;
+                });
+                root.formats = formats;
                 const present = message.found.map(stick => stick.root);
                 const next = root.roots.map(stickRoot => present.includes(stickRoot) ? stickRoot : "");
                 for (const stickRoot of present) {
@@ -96,11 +132,6 @@ Item {
                 if (next[0] !== root.roots[0] || next[1] !== root.roots[1]) {
                     root.roots = next;
                 }
-                const formats = {};
-                message.found.forEach(stick => {
-                    formats[stick.root] = stick.format;
-                });
-                root.formats = formats;
             } else if (message.kind === "library") {
                 const libraries = Object.assign({}, root.libraries);
                 libraries[message.root] = message.library;
