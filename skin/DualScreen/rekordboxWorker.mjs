@@ -3,7 +3,8 @@
 //   { url, group, mac }: the beats, key and cues of a loaded track, and how far
 //     Mixxx moves them (see Mp3Delay.mjs)
 //   { kind: "probe", roots }: which of these folders hold a rekordbox or Serato library
-//   { kind: "library", root }: the tracks and playlists of a stick
+//   { kind: "library", root, crates }: the tracks and playlists of a stick, with
+//     the names of its Serato crates, because a worker cannot list a folder
 import { normalizePath, readBeatNumbers, readCues, readLibrary, readTrackFiles } from "RekordboxGrid.mjs";
 import { mp3Case, timingOffset } from "Mp3Delay.mjs";
 import { readSeratoLibrary } from "SeratoLibrary.mjs";
@@ -127,15 +128,42 @@ function probe(message) {
     next();
 }
 
+// Calls done with the content of these crates, as { name, buffer }.
+function readCrates(root, names, done) {
+    const crates = [];
+    const rest = names.slice();
+    const next = () => {
+        if (rest.length === 0) {
+            done(crates);
+            return;
+        }
+        const name = rest.shift();
+        readFile(toUrl(root, "/_Serato_/Subcrates/" + name + ".crate"), buffer => {
+            if (buffer) {
+                crates.push({ name: name, buffer: buffer });
+            }
+            next();
+        });
+    };
+    next();
+}
+
 function readStickLibrary(message) {
     const empty = { tracks: [], playlists: [], entries: {} };
     readFirst(message.root, rekordboxDatabases.concat([seratoDatabase]), (buffer, path) => {
         const serato = path === seratoDatabase;
-        WorkerScript.sendMessage({
+        const answer = library => WorkerScript.sendMessage({
             kind: "library",
             root: message.root,
             format: buffer ? (serato ? "serato" : "rekordbox") : "",
-            library: read(serato ? readSeratoLibrary : readLibrary, buffer, empty)
+            library: library
+        });
+        if (!serato) {
+            answer(read(readLibrary, buffer, empty));
+            return;
+        }
+        readCrates(message.root, message.crates, crates => {
+            answer(read(data => readSeratoLibrary(data, crates), buffer, empty));
         });
     });
 }

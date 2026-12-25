@@ -2,7 +2,7 @@
 
 // The installers read this line too. Raise it with every change that should
 // reach people through Update.
-const version = "0.6.0";
+const version = "0.7.0";
 const repository = "seabasket/custom-mixx";
 
 function parse(text) {

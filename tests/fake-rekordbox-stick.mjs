@@ -14,11 +14,12 @@ function text(value) {
 }
 const pad = buffer => Buffer.concat([buffer, Buffer.alloc((4 - buffer.length % 4) % 4)]);
 
-// Track: { file, analysis, title, artist (id), key (id), bpm, id, seconds }
+// Track: { file, analysis, title, artist (id), genre (id), key (id), bpm, id, seconds }
 function trackRow(track) {
     const row = Buffer.alloc(0x5e + 21 * 2);
     row.writeUInt32LE(track.key ?? 0, 0x20);
     row.writeUInt32LE(Math.round((track.bpm ?? 0) * 100), 0x38);
+    row.writeUInt32LE(track.genre ?? 0, 0x3c);
     row.writeUInt32LE(track.artist ?? 0, 0x44);
     row.writeUInt32LE(track.id ?? 0, 0x48);
     row.writeUInt16LE(track.seconds ?? 0, 0x54);
@@ -46,6 +47,11 @@ function keyRow({ id, name }) {
     row.writeUInt32LE(id, 4);
     return pad(Buffer.concat([row, text(name)]));
 }
+function genreRow({ id, name }) {
+    const row = Buffer.alloc(4);
+    row.writeUInt32LE(id, 0);
+    return pad(Buffer.concat([row, text(name)]));
+}
 function playlistRow({ id, parent, order, folder, name }) {
     const row = Buffer.alloc(20);
     row.writeUInt32LE(parent ?? 0, 0);
@@ -62,13 +68,14 @@ function entryRow({ index, track, playlist }) {
     return row;
 }
 
-// The tracks, or { tracks, artists, keys, playlists, entries }. Rows marked
+// The tracks, or { tracks, genres, artists, keys, playlists, entries }. Rows marked
 // deleted are left out of use. Puts perPage rows on each page.
 export function database(content, perPage = 20) {
     const library = Array.isArray(content) ? { tracks: content } : content;
     const pageLength = 8192;
     const tables = [
         [0, (library.tracks ?? []).map(track => [trackRow(track), track.deleted])],
+        [1, (library.genres ?? []).map(genre => [genreRow(genre)])],
         [2, (library.artists ?? []).map(artist => [artistRow(artist)])],
         [5, (library.keys ?? []).map(key => [keyRow(key)])],
         [7, (library.playlists ?? []).map(playlist => [playlistRow(playlist)])],

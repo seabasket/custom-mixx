@@ -4,6 +4,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { readCues, readLibrary } from "../skin/DualScreen/RekordboxGrid.mjs";
 import { readSeratoLibrary } from "../skin/DualScreen/SeratoLibrary.mjs";
+import { compareNames, nextOrder, sortTracks } from "../skin/DualScreen/TrackOrder.mjs";
 import { analysis, database, extendedAnalysis } from "./fake-rekordbox-stick.mjs";
 
 const toArrayBuffer = buffer => new Uint8Array(buffer).buffer;
@@ -15,7 +16,7 @@ const load = name => {
 
 // The tracks and playlists, over several pages
 const tracks = Array.from({ length: 30 }, (_, i) => ({
-    id: i + 1, title: `Track ${String(i).padStart(2, "0")}`, artist: 1 + i % 2, key: 3, bpm: 124.5, seconds: 200 + i,
+    id: i + 1, title: `Track ${String(i).padStart(2, "0")}`, artist: 1 + i % 2, genre: i % 2 ? 4 : 0, key: 3, bpm: 124.5, seconds: 200 + i,
     file: `/Contents/Artist/Track ${i}.mp3`, analysis: `/PIONEER/USBANLZ/P0/${i}/ANLZ0000.DAT`
 }));
 tracks[0].title = "zebra";
@@ -24,6 +25,7 @@ tracks[2].title = "";
 const library = readLibrary(toArrayBuffer(database({
     tracks: tracks,
     artists: [{ id: 1, name: "Daft Punk" }, { id: 2, name: "Beyonc\u00e9" }],
+    genres: [{ id: 4, name: "Drum & Bass" }],
     keys: [{ id: 3, name: "8A" }],
     playlists: [
         { id: 1, parent: 0, order: 1, folder: true, name: "Sets" },
@@ -38,7 +40,8 @@ assert.equal(library.tracks[0].title, "\u00c9t\u00e9");
 assert.equal(library.tracks.at(-1).title, "zebra");
 assert(library.tracks.some(track => track.title === "Track 2.mp3"));
 const first = library.tracks.find(track => track.id === 4);
-assert.deepEqual(first, { id: 4, title: "Track 03", artist: "Beyonc\u00e9", bpm: 124.5, key: "8A", path: "/Contents/Artist/Track 3.mp3", seconds: 203 });
+assert.deepEqual(first, { id: 4, title: "Track 03", artist: "Beyonc\u00e9", genre: "Drum & Bass", bpm: 124.5, key: "8A", path: "/Contents/Artist/Track 3.mp3", seconds: 203 });
+assert.equal(library.tracks.find(track => track.id === 5).genre, "");
 assert.deepEqual(library.playlists.map(playlist => [playlist.name, playlist.parent, playlist.folder]), [["Warm up", 1, false], ["Peak time", 0, false], ["Sets", 0, true]]);
 assert.deepEqual(library.entries[2], [9, 5]);
 assert.deepEqual(library.entries[3], [1]);
@@ -71,14 +74,52 @@ const field = (name, value) => {
     header.writeUInt32BE(data.length, 4);
     return Buffer.concat([header, data]);
 };
-const serato = readSeratoLibrary(toArrayBuffer(Buffer.concat([
+const seratoDatabase = toArrayBuffer(Buffer.concat([
     field("vrsn", "2.0/Serato Scratch LIVE Database"),
-    field("otrk", Buffer.concat([field("ttyp", "mp3"), field("pfil", "Music/House/Groove.mp3"), field("tsng", "Groove"), field("tart", "DJ A"), field("tbpm", "126.00"), field("tkey", "Am"), field("tlen", "03:45.50")])),
+    field("otrk", Buffer.concat([field("ttyp", "mp3"), field("pfil", "Music/House/Groove.mp3"), field("tsng", "Groove"), field("tart", "DJ A"), field("tgen", "House"), field("tbpm", "126.00"), field("tkey", "Am"), field("tlen", "03:45.50")])),
     field("otrk", Buffer.concat([field("pfil", "Music/Alpha.mp3")])),
     field("otrk", Buffer.concat([field("tsng", "No file")]))
-])));
+]));
+const serato = readSeratoLibrary(seratoDatabase);
 assert.deepEqual(serato.tracks.map(track => track.title), ["Alpha.mp3", "Groove"]);
-assert.deepEqual(serato.tracks[1], { id: 1, title: "Groove", artist: "DJ A", bpm: 126, key: "Am", path: "/Music/House/Groove.mp3", seconds: 226 });
+assert.deepEqual(serato.tracks[1], { id: 1, title: "Groove", artist: "DJ A", genre: "House", bpm: 126, key: "Am", path: "/Music/House/Groove.mp3", seconds: 226 });
+
+// Crates: a crate inside another one, whose own file can be missing, and tracks
+// that are not in the database.
+const crate = (name, ...paths) => ({
+    name: name,
+    buffer: toArrayBuffer(Buffer.concat([field("vrsn", "1.0/Serato ScratchLive Crate"), ...paths.map(path => field("otrk", field("ptrk", path)))]))
+});
+const crates = readSeratoLibrary(seratoDatabase, [
+    crate("10 Late", "Music/Alpha.mp3"),
+    crate("2 Early vol. 1", "Music/House/Groove.mp3", "Music/gone.mp3", "music/alpha.mp3"),
+    crate("Sets%%Friday%%Peak", "Music/Alpha.mp3"),
+    crate("Sets%%Friday", "Music/House/Groove.mp3"),
+    { name: "Broken", buffer: new ArrayBuffer(3) }
+]);
+const crateNamed = name => crates.playlists.find(playlist => playlist.name === name);
+const titlesIn = name => crates.entries[crateNamed(name).id].map(id => crates.tracks.find(track => track.id === id).title);
+assert.deepEqual(crates.playlists.map(playlist => playlist.name), ["2 Early vol. 1", "10 Late", "Broken", "Friday", "Peak", "Sets"]);
+assert.deepEqual(titlesIn("2 Early vol. 1"), ["Groove", "Alpha.mp3"]);
+assert.deepEqual(titlesIn("Friday"), ["Groove"]);
+assert.deepEqual(titlesIn("Broken"), []);
+assert.equal(crateNamed("Sets").parent, 0);
+assert(crateNamed("Sets").folder && crateNamed("Friday").folder && !crateNamed("Peak").folder);
+assert.equal(crateNamed("Friday").parent, crateNamed("Sets").id);
+assert.equal(crateNamed("Peak").parent, crateNamed("Friday").id);
+
+// The order of the songs
+const songs = [{ n: 1, key: "10A", bpm: 128 }, { n: 2, key: "", bpm: 0 }, { n: 3, key: "2A", bpm: 90 }, { n: 4, key: "2A", bpm: 128 }];
+const ordered = (role, descending) => sortTracks(songs, role, descending).map(song => song.n);
+assert.deepEqual(ordered("key", false), [3, 4, 1, 2]);
+assert.deepEqual(ordered("key", true), [1, 3, 4, 2]);
+assert.deepEqual(ordered("bpm", false), [3, 1, 4, 2]);
+assert.deepEqual(ordered("bpm", true), [1, 4, 3, 2]);
+assert(compareNames("Set 9", "set 10") < 0);
+assert.deepEqual(nextOrder(null, "bpm"), { role: "bpm", descending: false });
+assert.deepEqual(nextOrder({ role: "bpm", descending: false }, "bpm"), { role: "bpm", descending: true });
+assert.equal(nextOrder({ role: "bpm", descending: true }, "bpm"), null);
+assert.deepEqual(nextOrder({ role: "bpm", descending: true }, "key"), { role: "key", descending: false });
 
 console.log("Sticks: ok");
 
